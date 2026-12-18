@@ -1,0 +1,23 @@
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 400; font-display: swap; src: url("../fonts/schibsted-grotesk-latin-400-normal.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 500; font-display: swap; src: url("../fonts/schibsted-grotesk-latin-500-normal.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 600; font-display: swap; src: url("../fonts/schibsted-grotesk-latin-600-normal.woff2") format("woff2"); }
+@font-face { font-family: "Schibsted Grotesk"; font-weight: 700; font-display: swap; src: url("../fonts/schibsted-grotesk-latin-700-normal.woff2") format("woff2"); }
+
+:root {
+  --ink: #0B0F0F;
+  --panel: #121A19;
+  --raised: #2C3836;
+  --line: #7C8986;
+  --text: #EDEFEA;
+  --muted: #9AA6A1;
+  --soft: #B9C4C0;
+  --gold: #E3B65C;
+  --cream: #F4E2BC;
+  --on-gold: #1B1505;
+  font-family: "Schibsted Grotesk", system-ui, sans-serif;
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}

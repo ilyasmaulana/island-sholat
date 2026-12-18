@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Pengaturan Island Sholat</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/settings.css">
+</head>
+<body>
+  <header><h1>Pengaturan</h1></header>
+  <main>
+    <div class="col">
+      <section aria-labelledby="h-lokasi">
+        <h2 id="h-lokasi">Lokasi</h2>
+        <p class="current" style="margin:0">Sekarang: <strong id="kota-sekarang"></strong></p>
+        <form class="search" id="cari-form">
+          <label for="cari" class="sr-only">Cari kota atau kabupaten</label>
+          <input id="cari" type="search" placeholder="Cari kota atau kabupaten" autocomplete="off">
+          <button class="btn" type="submit">Cari</button>
+        </form>
+        <fieldset id="hasil-wrap" hidden>
+          <legend class="sr-only">Hasil pencarian</legend>
+          <div class="results" id="hasil"></div>
+        </fieldset>
+        <p class="hint" id="cari-status" role="status" aria-live="polite" style="margin:0"></p>
+      </section>
+
+      <section aria-labelledby="h-pengingat">
+        <h2 id="h-pengingat">Pengingat</h2>
+        <fieldset>
+          <legend>Buka island sebelum waktu masuk</legend>
+          <div class="seg four">
+            <label><input type="radio" name="lead" value="5"><span>5 mnt</span></label>
+            <label><input type="radio" name="lead" value="10"><span>10 mnt</span></label>
+            <label><input type="radio" name="lead" value="15"><span>15 mnt</span></label>
+            <label><input type="radio" name="lead" value="30"><span>30 mnt</span></label>
+          </div>
+        </fieldset>
+        <label class="row">Notifikasi sistem juga<input class="sw" type="checkbox" role="switch" data-key="notify"></label>
+      </section>
+
+      <section aria-labelledby="h-azan">
+        <h2 id="h-azan">Azan</h2>
+        <label class="row">Bunyikan azan saat masuk waktu<input class="sw" type="checkbox" role="switch" data-key="azan"></label>
+        <fieldset>
+          <legend class="hint" style="color:var(--soft)">Bunyikan untuk waktu</legend>
+          <div class="chips" id="chips"></div>
+        </fieldset>
+        <label for="vol" class="vol">Volume<span id="vol-teks" class="current"></span></label>
+        <input id="vol" type="range" min="0" max="100" step="5">
+      </section>
+    </div>
+
+    <div class="col">
+      <section aria-labelledby="h-tampilan">
+        <h2 id="h-tampilan">Tampilan</h2>
+        <fieldset>
+          <legend>Posisi island</legend>
+          <div class="seg two">
+            <label><input type="radio" name="position" value="center"><span>Tengah atas</span></label>
+            <label><input type="radio" name="position" value="right"><span>Kanan atas</span></label>
+          </div>
+        </fieldset>
+        <label class="row">Selalu di atas jendela lain<input class="sw" type="checkbox" role="switch" data-key="alwaysOnTop"></label>
+        <label class="row"><span class="stack">Animasi saat masuk waktu<span class="hint">Tetap mengikuti pengaturan kurangi gerakan di sistem</span></span><input class="sw" type="checkbox" role="switch" data-key="animation"></label>
+      </section>
+
+      <section aria-labelledby="h-sistem">
+        <h2 id="h-sistem">Sistem</h2>
+        <label class="row">Jalankan saat laptop menyala<input class="sw" type="checkbox" role="switch" id="autostart"></label>
+        <div class="status">
+          <span class="stack"><span>Jadwal Kemenag RI via myQuran</span><span class="hint" id="jadwal-status"></span></span>
+          <button class="btn" id="perbarui" type="button">Perbarui</button>
+        </div>
+        <p class="hint" style="margin:0">Pintasan: <strong style="color:var(--text)">Ctrl + Alt + S</strong> menampilkan jadwal dari aplikasi mana pun.</p>
+      </section>
+    </div>
+  </main>
+  <script type="module" src="js/settings.js"></script>
+</body>
+</html>
