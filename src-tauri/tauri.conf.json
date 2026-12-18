@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Island Sholat",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "identifier": "id.ilyasmaulana.islandsholat",
   "build": {
     "frontendDist": "../src"
@@ -29,14 +29,15 @@
         "url": "settings.html",
         "title": "Pengaturan Island Sholat",
         "width": 880,
-        "height": 740,
-        "resizable": false,
+        "height": 720,
+        "minHeight": 480,
+        "resizable": true,
         "center": true,
         "visible": false
       }
     ],
     "security": {
-      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src ipc: http://ipc.localhost https://api.myquran.com"
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; media-src 'self'; connect-src ipc: http://ipc.localhost https://api.myquran.com https://nominatim.openstreetmap.org https://ipwho.is"
     }
   },
   "bundle": {
@@ -48,6 +49,18 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEIyMzU1NUY1MjE4MTAxODQKUldTRUFZRWg5VlUxc25YRnQ4Z1Z6Q0tRTzJnUk5kZnVKVlkxMnNQVEpJSzI2ckFCdXRGQ1VvV0cK",
+      "endpoints": [
+        "https://github.com/ilyasmaulana/island-sholat/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

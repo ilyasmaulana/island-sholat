@@ -1,22 +1,32 @@
 html, body { margin: 0; background: transparent; overflow: hidden; user-select: none; }
-body { width: 520px; height: 200px; color: var(--text); }
+body { width: 100vw; height: 100vh; color: var(--text); }
 
 .island {
-  position: absolute; top: 10px; left: 50%; transform: translateX(-50%);
-  width: 132px; height: 40px; border-radius: 20px;
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  width: 132px; height: 30px; border-radius: 15px;
   background: var(--ink); overflow: hidden;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   transition: width .6s cubic-bezier(.32,.72,0,1), height .6s cubic-bezier(.32,.72,0,1), border-radius .6s cubic-bezier(.32,.72,0,1), opacity .3s;
 }
 .island[data-stage="near"], .island[data-stage="peek"] { width: 480px; height: 150px; border-radius: 34px; }
 .island[data-stage="time"] { width: 480px; height: 168px; border-radius: 34px; }
-.island[data-stage="nodata"] { width: 200px; }
+.island[data-stage="near"], .island[data-stage="peek"], .island[data-stage="time"] { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
 .island.hidden { opacity: 0; }
 
-/* Idle */
-.pill { height: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; }
-.pill svg { border-radius: 13px; display: block; }
-.pill .t { font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* Idle: pil kecil, bisa diklik untuk membuka island */
+.pill {
+  height: 30px; width: max-content; padding: 0 12px 0 6px; border: 0; border-radius: 15px;
+  background: transparent; color: var(--text); cursor: pointer;
+  display: flex; align-items: center; gap: 7px; white-space: nowrap;
+  font: 600 12px "Schibsted Grotesk", system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+.pill svg { width: 18px; height: 18px; border-radius: 9px; display: block; flex-shrink: 0; }
+.pill .sep { width: 1px; height: 11px; background: #2F3938; }
+.pill .b { font-weight: 500; color: var(--muted); }
+.pill-soon .b { font-weight: 600; color: var(--gold); }
+.island[data-stage="idle"]:has(.pill-soon) { box-shadow: inset 0 0 0 1px rgba(227, 182, 92, .55), 0 2px 6px rgba(0, 0, 0, .35); }
+.pill-after .a, .pill-after .b { color: #6FD99A; font-weight: 600; }
+.pill:focus-visible { outline: 2px solid var(--cream); outline-offset: -2px; border-radius: 15px; }
 
 /* 10 menit sebelum */
 .near { box-sizing: border-box; height: 150px; padding: 12px 12px 12px 26px; display: flex; align-items: center; gap: 16px; }
@@ -25,7 +35,19 @@ body { width: 520px; height: 200px; color: var(--text); }
 .near .place { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .near .count { font-size: 40px; font-weight: 600; line-height: 1.05; color: var(--gold); font-variant-numeric: tabular-nums; }
 .colon { font-variant-numeric: normal; margin: 0 -0.04em; }
-.near svg { border-radius: 22px; display: block; flex-shrink: 0; }
+.near { position: relative; }
+.near > svg { border-radius: 22px; display: block; flex-shrink: 0; }
+.collapse {
+  position: absolute; top: 10px; right: 10px; width: 44px; height: 44px; padding: 0;
+  border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; justify-content: center; color: var(--text);
+}
+.collapse span {
+  width: 32px; height: 32px; border-radius: 16px; display: flex; align-items: center; justify-content: center;
+  background: rgba(11, 15, 15, .78); box-shadow: inset 0 0 0 1px rgba(237, 239, 234, .25);
+}
+.collapse:hover span { background: rgba(11, 15, 15, .92); }
+.collapse:focus-visible { outline: none; }
+.collapse:focus-visible span { outline: 2px solid var(--cream); outline-offset: 2px; }
 
 /* Masuk waktu */
 .time { position: relative; width: 480px; height: 168px; }

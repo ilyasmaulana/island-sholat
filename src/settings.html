@@ -12,17 +12,36 @@
     <div class="col">
       <section aria-labelledby="h-lokasi">
         <h2 id="h-lokasi">Lokasi</h2>
-        <p class="current" style="margin:0">Sekarang: <strong id="kota-sekarang"></strong></p>
-        <form class="search" id="cari-form">
-          <label for="cari" class="sr-only">Cari kota atau kabupaten</label>
-          <input id="cari" type="search" placeholder="Cari kota atau kabupaten" autocomplete="off">
-          <button class="btn" type="submit">Cari</button>
-        </form>
-        <fieldset id="hasil-wrap" hidden>
-          <legend class="sr-only">Hasil pencarian</legend>
-          <div class="results" id="hasil"></div>
+        <fieldset>
+          <legend>Cara menentukan lokasi</legend>
+          <div class="seg two">
+            <label><input type="radio" name="locmode" value="auto"><span>Otomatis</span></label>
+            <label><input type="radio" name="locmode" value="manual"><span>Pilih manual</span></label>
+          </div>
         </fieldset>
-        <p class="hint" id="cari-status" role="status" aria-live="polite" style="margin:0"></p>
+
+        <div id="auto-panel" class="locbox" role="status" aria-live="polite">
+          <div class="locrow">
+            <span id="loc-icon" class="locicon" aria-hidden="true"></span>
+            <span class="stack"><strong id="loc-title"></strong><span class="hint" id="loc-sub"></span></span>
+          </div>
+          <div class="actions" id="loc-actions"></div>
+        </div>
+        <label class="row" id="follow-row"><span class="stack">Ikuti saat pindah kota<span class="hint">Dicek setiap aplikasi mulai</span></span><input class="sw" type="checkbox" role="switch" data-key="followMove"></label>
+
+        <div id="manual-panel" hidden>
+          <p class="current" style="margin:0 0 10px">Sekarang: <strong id="kota-sekarang"></strong></p>
+          <form class="search" id="cari-form">
+            <label for="cari" class="sr-only">Cari kota atau kabupaten</label>
+            <input id="cari" type="search" placeholder="Cari kota atau kabupaten" autocomplete="off">
+            <button class="btn" type="submit">Cari</button>
+          </form>
+          <fieldset id="hasil-wrap" hidden style="margin-top:10px">
+            <legend class="sr-only">Hasil pencarian</legend>
+            <div class="results" id="hasil"></div>
+          </fieldset>
+          <p class="hint" id="cari-status" role="status" aria-live="polite" style="margin:8px 0 0"></p>
+        </div>
       </section>
 
       <section aria-labelledby="h-pengingat">
@@ -39,16 +58,6 @@
         <label class="row">Notifikasi sistem juga<input class="sw" type="checkbox" role="switch" data-key="notify"></label>
       </section>
 
-      <section aria-labelledby="h-azan">
-        <h2 id="h-azan">Azan</h2>
-        <label class="row">Bunyikan azan saat masuk waktu<input class="sw" type="checkbox" role="switch" data-key="azan"></label>
-        <fieldset>
-          <legend class="hint" style="color:var(--soft)">Bunyikan untuk waktu</legend>
-          <div class="chips" id="chips"></div>
-        </fieldset>
-        <label for="vol" class="vol">Volume<span id="vol-teks" class="current"></span></label>
-        <input id="vol" type="range" min="0" max="100" step="5">
-      </section>
     </div>
 
     <div class="col">
@@ -65,6 +74,16 @@
         <label class="row"><span class="stack">Animasi saat masuk waktu<span class="hint">Tetap mengikuti pengaturan kurangi gerakan di sistem</span></span><input class="sw" type="checkbox" role="switch" data-key="animation"></label>
       </section>
 
+      <section aria-labelledby="h-azan">
+        <h2 id="h-azan">Azan</h2>
+        <label class="row">Bunyikan azan saat masuk waktu<input class="sw" type="checkbox" role="switch" data-key="azan"></label>
+        <fieldset>
+          <legend class="hint" style="color:var(--soft)">Bunyikan untuk waktu</legend>
+          <div class="chips" id="chips"></div>
+        </fieldset>
+        <label for="vol" class="vol">Volume<span id="vol-teks" class="current"></span></label>
+        <input id="vol" type="range" min="0" max="100" step="5">
+      </section>
       <section aria-labelledby="h-sistem">
         <h2 id="h-sistem">Sistem</h2>
         <label class="row">Jalankan saat laptop menyala<input class="sw" type="checkbox" role="switch" id="autostart"></label>

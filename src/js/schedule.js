@@ -85,6 +85,42 @@ export function formatLeft(ms) {
   return `${pad(m)}:${pad(s)}`;
 }
 
+/** Berapa lama info "+m:ss" tampil di pil sesudah waktu masuk. */
+export const AFTER_MS = 10 * 60 * 1000;
+
+/** "3:20:59" bila 1 jam atau lebih, "8:12" bila kurang. */
+export function formatClock(ms) {
+  const total = Math.max(0, Math.floor(Math.abs(ms) / 1000));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/**
+ * Isi pil saat diam.
+ * - "after": sampai 10 menit sesudah waktu masuk → nama waktu dan "+m:ss" (hijau)
+ * - "soon":  dalam rentang pengingat → jam berikutnya dan "−m:ss" (emas)
+ * - "normal": jam berikutnya dan "−h:mm:ss"
+ */
+export function pillInfo(state, now, leadMinutes = 10) {
+  const cur = state.current;
+  if (cur && now - cur.at < AFTER_MS) {
+    return { mode: "after", prayer: cur.prayer, icon: cur.prayer, label: null, value: `+${formatClock(now - cur.at)}` };
+  }
+  const next = state.next;
+  if (!next) return { mode: "none", icon: cur?.prayer || "isya", label: null, value: "" };
+  const left = next.at - now;
+  // Ikon: langit waktu yang sedang berjalan (waktu sebelum `next`).
+  return {
+    mode: left <= leadMinutes * 60 * 1000 ? "soon" : "normal",
+    prayer: next.prayer,
+    icon: cur?.prayer || null,
+    label: next.time,
+    value: `\u2212${formatClock(left)}`,
+  };
+}
+
 /** Bulan-bulan yang dibutuhkan agar kemarin, hari ini, dan besok selalu tersedia. */
 export function monthsNeeded(now) {
   return [...new Set([ym(addDays(now, -1)), ym(now), ym(addDays(now, 1))])];

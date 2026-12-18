@@ -31,7 +31,11 @@ Kalau tidak ingin memasang Rust dan Visual Studio di laptop, biarkan GitHub yang
 2. Buka tab **Actions** di repo. Workflow "Build installer Windows" jalan otomatis, sekitar 10–15 menit.
 3. Setelah selesai, buka halaman **Releases**, unduh `Island Sholat_0.1.0_x64-setup.exe`, lalu jalankan.
 
-Untuk versi berikutnya, naikkan `version` di `src-tauri/tauri.conf.json` sebelum push, supaya rilis baru terbuat.
+Setiap push ke `main` otomatis menjadi rilis baru. Nomor versinya `major.minor` dari `tauri.conf.json` ditambah nomor build, jadi tidak perlu dinaikkan manual.
+
+### Pembaruan otomatis
+
+Mulai v0.2, aplikasi mengecek `latest.json` di Releases satu menit setelah mulai dan setiap 6 jam. Kalau ada versi baru, aplikasi mengunduh, memasang, lalu membuka dirinya lagi, tapi hanya saat island sedang diam (tidak saat pengingat atau masuk waktu). Setiap update ditandatangani dengan kunci di Secret `TAURI_SIGNING_PRIVATE_KEY`. Kunci publiknya ada di `tauri.conf.json`. Simpan salinan kunci rahasia di tempat aman: tanpa kunci itu, update berikutnya tidak bisa ditandatangani dan aplikasi yang terpasang akan menolaknya.
 
 ## Cara pakai
 
@@ -69,9 +73,10 @@ tests/schedule.test.mjs        uji logika jadwal
 - Keadaan "masuk waktu" bertahan 3 menit atau sampai Oke ditekan.
 - Zona waktu mengikuti pengaturan laptop (dikirim ke API sebagai `tz`).
 
-## Yang belum ada (versi 0.1)
+## Yang belum ada
 
 - **Sembunyikan saat aplikasi layar penuh.** Butuh kode native Windows untuk mendeteksi aplikasi fullscreen. Sementara ini, pakai "Sembunyikan island 1 jam" dari tray.
 - **Pengumuman countdown untuk pembaca layar** hanya dikirim saat keadaan berubah (menjelang, masuk waktu), tidak tiap detik. Ini disengaja.
 - **macOS dan Linux** belum diuji. Kode Rust sudah dicek bisa dikompilasi di Linux, tapi island transparan di macOS butuh pengaturan tambahan (`macOSPrivateApi`).
+- Lokasi otomatis memakai lokasi Windows bila diizinkan, selain itu perkiraan dari IP (ipwho.is). Koordinat dikirim ke OpenStreetMap (Nominatim) untuk diubah jadi nama wilayah.
 - Ilustrasi langit masih versi kasar dari tahap desain, dan sebaiknya diganti aset final.

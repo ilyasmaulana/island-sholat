@@ -1,4 +1,4 @@
-import { loadSettings, saveSettings, searchKabkota, fetchMonth, cachedMonth } from "./store.js";
+import { loadSettings, saveSettings, searchKabkota, fetchMonth, cachedMonth, detectLocation } from "./store.js";
 import { PRAYERS, ym } from "./schedule.js";
 import { SCENES } from "./scenes.js";
 
@@ -13,13 +13,114 @@ function commit(patch) {
   T?.event?.emit("settings:changed", s);
 }
 
+const titleCase = (n) => String(n || "").toLowerCase().replace(/(^|[\s.])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+const ICONS = {
+  pin: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#E3B65C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.1-7-11.5A7 7 0 0 1 19 9.5C19 14.9 12 21 12 21z"></path><circle cx="12" cy="9.5" r="2.5"></circle></svg>',
+  warn: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#F0A868" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l10 18H2L12 3z"></path><path d="M12 10v5"></path><path d="M12 18h.01"></path></svg>',
+  ring: '<svg class="spin" width="20" height="20" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="9" stroke="#3A4544" stroke-width="2.5"></circle><path d="M12 3a9 9 0 0 1 9 9" stroke="#E3B65C" stroke-width="2.5" stroke-linecap="round"></path></svg>',
+};
+let detecting = false;
+let detectError = null;
+
+function button(text, cls, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = `btn ${cls || ""}`;
+  b.textContent = text;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
 function renderLocation() {
-  $("kota-sekarang").textContent = s.kabkotaName;
+  $("kota-sekarang").textContent = titleCase(s.kabkotaName);
+  const auto = s.locationMode === "auto";
+  $("auto-panel").hidden = !auto;
+  $("follow-row").hidden = !auto;
+  $("manual-panel").hidden = auto;
+  document.querySelectorAll('input[name="locmode"]').forEach((r) => { r.checked = r.value === s.locationMode; });
+
+  const box = $("auto-panel");
+  const actions = $("loc-actions");
+  actions.replaceChildren();
+  box.classList.remove("ask", "fail");
+  if (detecting) {
+    $("loc-icon").innerHTML = ICONS.ring;
+    $("loc-title").textContent = "Mencari lokasimu…";
+    $("loc-sub").textContent = "Jadwal lama tetap dipakai sampai lokasi ditemukan.";
+  } else if (s.pendingLocation) {
+    box.classList.add("ask");
+    $("loc-icon").innerHTML = ICONS.pin;
+    $("loc-title").textContent = `Kamu sepertinya di ${titleCase(s.pendingLocation.lokasi)}`;
+    $("loc-sub").textContent = `Jadwal sekarang masih memakai ${titleCase(s.kabkotaName)}.`;
+    const p = s.pendingLocation;
+    actions.append(
+      button(`Ganti ke ${titleCase(p.lokasi).replace(/^(Kota|Kab\.) /, "")}`, "primary", () => applyDetected({ ...p, source: s.lastDetect?.source, at: Date.now() })),
+      button("Tetap di sini", "", () => commit({ pendingLocation: null }) || renderLocation()),
+    );
+  } else if (detectError) {
+    box.classList.add("fail");
+    $("loc-icon").innerHTML = ICONS.warn;
+    $("loc-title").textContent = "Lokasi tidak bisa dideteksi";
+    $("loc-sub").textContent = `${detectError} Jadwal ${titleCase(s.kabkotaName)} tetap dipakai.`;
+    actions.append(
+      button("Coba lagi", "", redetect),
+      button("Pilih manual", "", () => { commit({ locationMode: "manual" }); renderLocation(); }),
+    );
+  } else {
+    const d = s.lastDetect;
+    $("loc-icon").innerHTML = ICONS.pin;
+    $("loc-title").textContent = titleCase(s.kabkotaName);
+    $("loc-sub").textContent = d
+      ? `${d.source} · dicek ${new Date(d.at).toLocaleString("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}`
+      : "Belum pernah dideteksi";
+    actions.append(button("Deteksi ulang", "", redetect));
+  }
+
   const entry = cachedMonth(s.kabkotaId, ym(new Date()));
   $("jadwal-status").textContent = entry
     ? `Tersimpan, diperbarui ${new Date(entry.savedAt).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })}`
     : "Belum tersimpan untuk bulan ini";
 }
+
+async function applyDetected(hit) {
+  try {
+    await fetchMonth(hit.id, ym(new Date()));
+    commit({ kabkotaId: hit.id, kabkotaName: hit.lokasi, lastDetect: { ...hit, at: Date.now() }, pendingLocation: null });
+    detectError = null;
+  } catch {
+    detectError = "Jadwal untuk lokasi itu gagal diambil.";
+  }
+  renderLocation();
+}
+
+async function redetect() {
+  detecting = true;
+  detectError = null;
+  renderLocation();
+  try {
+    const hit = await detectLocation();
+    detecting = false;
+    if (hit.id === s.kabkotaId || !s.lastDetect) await applyDetected(hit);
+    else { commit({ pendingLocation: { id: hit.id, lokasi: hit.lokasi }, lastDetect: { ...s.lastDetect, source: hit.source } }); renderLocation(); }
+  } catch (err) {
+    detecting = false;
+    detectError = "Periksa koneksi internet, atau nyalakan layanan lokasi Windows.";
+    console.warn(err);
+    renderLocation();
+  }
+}
+
+document.querySelectorAll('input[name="locmode"]').forEach((r) => {
+  r.addEventListener("change", () => {
+    if (!r.checked) return;
+    commit({ locationMode: r.value });
+    renderLocation();
+    if (r.value === "auto" && !s.lastDetect) redetect();
+  });
+});
+
+// Island mendeteksi lokasi saat mulai; tampilkan hasilnya di sini juga.
+T?.event?.listen("location:detected", (e) => { s = { ...s, ...(e.payload || {}) }; renderLocation(); });
 
 // ---------- Lokasi ----------
 
@@ -62,7 +163,7 @@ async function chooseLocation(r) {
   status.textContent = `Mengambil jadwal ${r.lokasi}…`;
   try {
     await fetchMonth(r.id, ym(new Date()));
-    commit({ kabkotaId: r.id, kabkotaName: r.lokasi });
+    commit({ kabkotaId: r.id, kabkotaName: r.lokasi, pendingLocation: null });
     status.textContent = `Lokasi diganti ke ${r.lokasi}.`;
     renderLocation();
   } catch (err) {

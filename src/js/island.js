@@ -1,5 +1,5 @@
-import { computeState, formatLeft, ymd, PRAYERS } from "./schedule.js";
-import { loadSettings, loadDays } from "./store.js";
+import { computeState, formatLeft, pillInfo, ymd, PRAYERS } from "./schedule.js";
+import { loadSettings, saveSettings, loadDays, detectLocation } from "./store.js";
 import { SCENES } from "./scenes.js";
 
 const T = window.__TAURI__;
@@ -9,15 +9,19 @@ const announceEl = document.getElementById("announce");
 
 const PEEK_MS = 8000;
 const HHMM = /^\d{2}:\d{2}$/;
+const BIG = { near: [520, 172], peek: [520, 172], time: [520, 190] };
+const MORPH_MS = 650;
 
 let settings = loadSettings();
 let days = {};
 let loadedFor = null;          // "id|YYYY-MM-DD" yang jadwalnya sudah dimuat
 let dismissedKey = null;       // waktu sholat yang sudah ditutup dengan "Oke"
+let collapsedKey = null;       // pengingat yang sudah dikecilkan
 let peekUntil = 0;
 let snoozeUntil = 0;
 let shownStage = null;
 let shownKey = null;
+let pillText = "";
 let notified = new Set();
 let audio = null;
 
@@ -25,14 +29,19 @@ const label = (p) => SCENES[p]?.name ?? p;
 const safeTime = (t) => (HHMM.test(t) ? t : "--:--");
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 /** "KOTA TANGERANG SELATAN" → "Kota Tangerang Selatan" */
-const place = (n) => esc(String(n || "").toLowerCase().replace(/(^|[\s.])([a-z])/g, (m, a, b) => a + b.toUpperCase()));
+const titleCase = (n) => String(n || "").toLowerCase().replace(/(^|[\s.])([a-z])/g, (m, a, b) => a + b.toUpperCase());
+const place = (n) => esc(titleCase(n));
 /** Digit selebar sama, tapi titik dua tetap rapat. */
 const digits = (t) => esc(t).replace(/:/g, '<span class="colon">:</span>');
 const prevPrayer = (p) => PRAYERS[(PRAYERS.indexOf(p) + PRAYERS.length - 1) % PRAYERS.length];
 
 // ---------- Jendela ----------
+// Jendela selalu seukuran island, jadi area layar di sekitarnya tetap bisa diklik.
 
-async function placeWindow() {
+let winSize = [520, 200];
+let resizeTimer = null;
+
+async function placeWindow([w, h] = winSize) {
   if (!win || !T.window.currentMonitor) return;
   try {
     const mon = await T.window.currentMonitor();
@@ -41,19 +50,26 @@ async function placeWindow() {
     const left = mon.position.x / scale;
     const top = mon.position.y / scale;
     const width = mon.size.width / scale;
-    const x = settings.position === "right" ? left + width - 520 - 12 : left + (width - 520) / 2;
+    const x = settings.position === "right" ? left + width - w - 12 : left + (width - w) / 2;
+    await win.setSize(new T.dpi.LogicalSize(w, h));
     await win.setPosition(new T.dpi.LogicalPosition(Math.round(x), Math.round(top)));
-    await win.setAlwaysOnTop(!!settings.alwaysOnTop);
+    winSize = [w, h];
   } catch (e) {
-    console.warn("Posisi jendela gagal diatur", e);
+    console.warn("Ukuran atau posisi jendela gagal diatur", e);
   }
 }
 
-let clickThrough = null;
-async function setClickThrough(on) {
-  if (!win || clickThrough === on) return;
-  clickThrough = on;
-  try { await win.setIgnoreCursorEvents(on); } catch (e) { console.warn(e); }
+/** Besarkan jendela dulu sebelum island membesar; kecilkan sesudah animasi selesai. */
+async function fitWindow(stage) {
+  clearTimeout(resizeTimer);
+  if (BIG[stage]) {
+    await placeWindow(BIG[stage]);
+  } else {
+    const w = Math.ceil(el.getBoundingClientRect().width) + 16;
+    const target = [Math.max(80, w), 42];
+    if (winSize[0] > target[0]) resizeTimer = setTimeout(() => placeWindow(target), MORPH_MS);
+    else await placeWindow(target);
+  }
 }
 
 // ---------- Suara dan notifikasi ----------
@@ -110,17 +126,36 @@ function announce(text) {
 
 // ---------- Tampilan ----------
 
-function renderIdle(state) {
-  const icon = SCENES[state.current?.prayer || prevPrayer(state.next?.prayer || "subuh")]?.icon || "";
-  el.innerHTML = `<div class="pill fade">${icon}<span class="t">${digits(safeTime(state.next?.time || ""))}</span></div>`;
-  el.setAttribute("aria-label", state.next ? `Berikutnya ${label(state.next.prayer)} pukul ${safeTime(state.next.time)}` : "");
+function pillHtml(info) {
+  const icon = SCENES[info.icon || prevPrayer(info.prayer || "subuh")]?.icon || "";
+  const left = info.mode === "after" ? esc(label(info.prayer)) : digits(safeTime(info.label || ""));
+  return `<button class="pill pill-${info.mode} fade" id="pill" aria-label="Buka island">
+    ${icon}<span class="a">${left}</span><span class="sep" aria-hidden="true"></span><span class="b" id="pill-b">${digits(info.value)}</span>
+  </button>`;
+}
+
+function renderIdle(state, info) {
+  el.innerHTML = pillHtml(info);
+  pillText = info.value.length;
+  el.style.width = "";
+  // Lebar pil mengikuti isinya; diset dalam px supaya perubahan ukuran tetap beranimasi.
+  const pill = document.getElementById("pill");
+  el.style.width = `${Math.ceil(pill.scrollWidth)}px`;
+  pill.addEventListener("click", () => {
+    collapsedKey = null;
+    peekUntil = Date.now() + PEEK_MS;
+    tick();
+  });
 }
 
 function renderNoData() {
-  el.innerHTML = `<div class="pill fade"><span class="t">Jadwal belum tersedia</span></div>`;
+  el.style.width = "";
+  el.innerHTML = `<div class="pill pill-normal fade"><span class="a">Jadwal belum tersedia</span></div>`;
+  el.style.width = `${Math.ceil(el.firstElementChild.scrollWidth)}px`;
 }
 
-function renderNear(state) {
+function renderNear(state, isPeek) {
+  el.style.width = "";
   const p = state.next.prayer;
   el.innerHTML = `<div class="near fade">
     <div class="info">
@@ -129,10 +164,19 @@ function renderNear(state) {
       <span class="place">${place(settings.kabkotaName)}</span>
     </div>
     ${SCENES[p].window}
+    <button class="collapse" id="collapse" aria-label="Kecilkan island"><span>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>
+    </span></button>
   </div>`;
+  document.getElementById("collapse").addEventListener("click", () => {
+    if (isPeek) peekUntil = 0;
+    else collapsedKey = state.eventKey;
+    tick();
+  });
 }
 
 function renderTime(state) {
+  el.style.width = "";
   const p = state.current.prayer;
   const s = SCENES[p];
   const c = s.colors;
@@ -170,32 +214,49 @@ async function ensureDays(now) {
   if (res.errors.length) console.warn("Sebagian jadwal gagal diambil", res.errors);
 }
 
+let ticking = false;
 async function tick() {
+  if (ticking) return;
+  ticking = true;
+  try { await step(); } finally { ticking = false; }
+}
+
+async function step() {
   const now = new Date();
   await ensureDays(now);
 
-  let state = computeState(days, now, { leadMinutes: settings.leadMinutes, dismissedKey });
+  const state = computeState(days, now, { leadMinutes: settings.leadMinutes, dismissedKey });
   let stage = state.stage;
 
   if (stage === "time") {
-    snoozeUntil = 0; // masuk waktu selalu tampil, walau sedang disembunyikan
+    snoozeUntil = 0; // masuk waktu selalu tampil, walau disembunyikan atau dikecilkan
   } else if (now < peekUntil && state.next) {
     stage = "peek";
+  } else if (stage === "near" && state.eventKey === collapsedKey) {
+    stage = "idle";
   }
 
-  el.classList.toggle("hidden", now < snoozeUntil);
-  const key = `${stage}|${state.eventKey || state.next?.prayer || ""}`;
+  const hidden = now < snoozeUntil;
+  if (hidden !== el.classList.contains("hidden")) {
+    el.classList.toggle("hidden", hidden);
+    // Saat disembunyikan, klik tembus ke aplikasi di bawahnya.
+    win?.setIgnoreCursorEvents(hidden).catch(() => {});
+  }
+  const info = pillInfo(state, now, settings.leadMinutes);
+  const key = stage === "idle"
+    ? `idle|${info.mode}|${info.prayer}`
+    : `${stage}|${state.eventKey || state.next?.prayer || ""}`;
 
   if (key !== shownKey) {
+    const grow = BIG[stage] && !BIG[shownStage];
+    if (grow) await fitWindow(stage);
     shownKey = key;
-    el.dataset.stage = stage;
+    el.dataset.stage = stage === "nodata" ? "idle" : stage;
     if (stage === "time") renderTime(state);
-    else if (stage === "near" || stage === "peek") renderNear(state);
+    else if (stage === "near" || stage === "peek") renderNear(state, stage === "peek");
     else if (stage === "nodata") renderNoData();
-    else renderIdle(state);
-
-    // Klik hanya diterima saat ada tombol; selebihnya klik tembus ke aplikasi di bawahnya.
-    setClickThrough(stage !== "time");
+    else renderIdle(state, info);
+    if (!grow) fitWindow(stage);
 
     if (stage !== shownStage) {
       shownStage = stage;
@@ -204,14 +265,14 @@ async function tick() {
         announce(`${label(p)} ${settings.leadMinutes} menit lagi, pukul ${safeTime(state.next.time)}`);
         if (!notified.has(`near:${state.eventKey}`)) {
           notified.add(`near:${state.eventKey}`);
-          notify(`${label(p)} ${settings.leadMinutes} menit lagi`, `Masuk pukul ${safeTime(state.next.time)} · ${settings.kabkotaName}`);
+          notify(`${label(p)} ${settings.leadMinutes} menit lagi`, `Masuk pukul ${safeTime(state.next.time)} · ${titleCase(settings.kabkotaName)}`);
         }
       } else if (stage === "time") {
         const p = state.current.prayer;
         announce(`Waktunya ${label(p)}`);
         if (!notified.has(`time:${state.eventKey}`)) {
           notified.add(`time:${state.eventKey}`);
-          notify(`Waktunya ${label(p)}`, `${safeTime(state.current.time)} · ${settings.kabkotaName}`);
+          notify(`Waktunya ${label(p)}`, `${safeTime(state.current.time)} · ${titleCase(settings.kabkotaName)}`);
           playAzan(p);
         }
       } else if (stage === "peek") {
@@ -221,6 +282,15 @@ async function tick() {
   } else if (stage === "near" || stage === "peek") {
     const c = document.getElementById("count");
     if (c) c.innerHTML = digits(formatLeft(state.msLeft));
+  } else if (stage === "idle") {
+    const b = document.getElementById("pill-b");
+    if (b) b.innerHTML = digits(info.value);
+    if (info.value.length !== pillText) {
+      // Lebar teks berubah (misalnya dari 1:00:00 ke 59:59): ukur ulang pil dan jendela.
+      pillText = info.value.length;
+      el.style.width = `${Math.ceil(document.getElementById("pill").scrollWidth)}px`;
+      fitWindow(stage);
+    }
   }
 }
 
@@ -228,13 +298,56 @@ function applySettings(next) {
   const locationChanged = next.kabkotaId !== settings.kabkotaId;
   settings = next;
   document.body.classList.toggle("no-anim", !settings.animation);
+  win?.setAlwaysOnTop(!!settings.alwaysOnTop).catch(() => {});
   if (locationChanged) loadedFor = null;
   shownKey = null;
-  placeWindow();
-  tick();
+  shownStage = null;
+  tick().then(() => placeWindow(winSize));
 }
 
-// ---------- Mulai ----------
+// ---------- Lokasi otomatis ----------
+
+async function autoLocate() {
+  if (settings.locationMode !== "auto") return;
+  if (settings.lastDetect && !settings.followMove) return;
+  try {
+    const hit = await detectLocation();
+    const s = loadSettings();
+    if (hit.id === s.kabkotaId) {
+      s.lastDetect = hit;
+      s.pendingLocation = null;
+    } else if (!s.lastDetect) {
+      // Deteksi pertama: langsung dipakai.
+      Object.assign(s, { kabkotaId: hit.id, kabkotaName: hit.lokasi, lastDetect: hit, pendingLocation: null });
+    } else {
+      // Kota lain: jangan ganti diam-diam, tanyakan lewat Pengaturan.
+      s.pendingLocation = { id: hit.id, lokasi: hit.lokasi };
+      notify("Lokasi berubah?", `Kamu sepertinya di ${titleCase(hit.lokasi)}. Buka Pengaturan untuk mengganti jadwal.`);
+    }
+    saveSettings(s);
+    applySettings(s);
+    T?.event?.emit("location:detected", s);
+  } catch (e) {
+    console.warn("Deteksi lokasi gagal", e);
+  }
+}
+
+// ---------- Pembaruan otomatis ----------
+
+async function checkUpdate() {
+  const u = T?.updater;
+  if (!u) return;
+  try {
+    const update = await u.check();
+    if (!update) return;
+    // Jangan pasang saat pengingat atau masuk waktu sedang tampil.
+    if (shownStage !== "idle") return;
+    await update.downloadAndInstall();
+    await T.process?.relaunch?.();
+  } catch (e) {
+    console.warn("Cek pembaruan gagal", e);
+  }
+}
 
 async function ensureAutostart() {
   // Saat pertama kali jalan, aktifkan autostart sesuai pengaturan default.
@@ -248,12 +361,18 @@ async function ensureAutostart() {
   }
 }
 
+// ---------- Mulai ----------
+
 async function start() {
+  try { await win?.setIgnoreCursorEvents(false); } catch { /* versi lama */ }
   applySettings(settings);
   ensureAutostart();
+  autoLocate();
+  setTimeout(checkUpdate, 60 * 1000);
+  setInterval(checkUpdate, 6 * 60 * 60 * 1000);
 
   if (T?.event) {
-    await T.event.listen("island:peek", () => { peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
+    await T.event.listen("island:peek", () => { collapsedKey = null; peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
     await T.event.listen("island:snooze", (e) => { snoozeUntil = Date.now() + (Number(e.payload) || 60) * 60000; tick(); });
     await T.event.listen("settings:changed", (e) => applySettings({ ...loadSettings(), ...(e.payload || {}) }));
     await T.event.listen("schedule:refresh", async () => {

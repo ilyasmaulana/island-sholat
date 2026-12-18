@@ -1,6 +1,7 @@
 name: Build installer Windows
 
-# Jalan setiap ada push ke branch main, atau manual dari tab Actions (tombol "Run workflow").
+# Setiap push ke main membuat rilis baru. Aplikasi yang sudah terpasang akan
+# menemukan rilis ini lewat latest.json lalu memperbarui dirinya sendiri.
 on:
   push:
     branches: [main]
@@ -26,15 +27,32 @@ jobs:
 
       - run: npm ci
 
+      # Nomor versi otomatis: major.minor dari tauri.conf.json, patch = nomor run.
+      # Jadi cukup push; tidak perlu menaikkan versi dengan tangan.
+      - name: Set versi
+        shell: bash
+        run: |
+          node -e '
+            const fs = require("fs");
+            const p = "src-tauri/tauri.conf.json";
+            const c = JSON.parse(fs.readFileSync(p, "utf8"));
+            const [maj, min] = c.version.split(".");
+            c.version = `${maj}.${min}.${process.env.GITHUB_RUN_NUMBER}`;
+            fs.writeFileSync(p, JSON.stringify(c, null, 2));
+            console.log("Versi:", c.version);
+          '
+
       - uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
         with:
-          # Installer muncul di halaman Releases repo. Naikkan "version" di
-          # src-tauri/tauri.conf.json untuk membuat rilis baru.
           tagName: v__VERSION__
           releaseName: Island Sholat v__VERSION__
-          releaseBody: Unduh file *_x64-setup.exe di bawah lalu jalankan untuk memasang.
+          releaseBody: Unduh file *_x64-setup.exe di bawah lalu jalankan. Aplikasi yang sudah terpasang memperbarui dirinya sendiri.
           releaseDraft: false
           prerelease: false
+          uploadUpdaterJson: true
+          updaterJsonPreferNsis: true
           uploadWorkflowArtifacts: true
