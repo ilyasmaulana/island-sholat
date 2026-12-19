@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Notes · Island Sholat</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/notes.css">
+</head>
+<body>
+  <aside class="side" aria-label="Daftar notes">
+    <div class="shead">
+      <h1>Notes</h1>
+      <button class="new" id="new" type="button" title="Note baru (Ctrl+N)">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+        Note baru
+      </button>
+    </div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+      <label class="sr-only" for="q">Cari notes</label>
+      <input id="q" type="search" placeholder="Cari (Ctrl+F)" autocomplete="off">
+    </div>
+    <div class="chips" id="folders" role="group" aria-label="Folder"></div>
+    <ul class="list" id="list"></ul>
+    <p class="sync" id="sync" role="status"></p>
+  </aside>
+  <main class="pane" id="pane"></main>
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+  <script type="module" src="js/noteswin.js"></script>
+</body>
+</html>

@@ -1,20 +1,28 @@
-// Sinkron task dan jadwal dengan Supabase. Hanya berjalan di jendela island (selalu hidup),
+// Sinkron task, notes, dan jadwal dengan Supabase. Hanya berjalan di jendela island (selalu hidup),
 // supaya hanya satu klien yang memegang sesi login dan memperbarui tokennya.
 // Jendela Pengaturan meminta masuk/keluar lewat event; status dikirim balik lewat "sync:status".
 import { SUPABASE_URL, SUPABASE_KEY, syncConfigured } from "./config.js";
-import { taskToRow, rowToTask, mergeItems, pullSince } from "./syncmerge.js";
+import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, pullSince } from "./syncmerge.js";
 import { loadTasks, saveTasks, loadDirty, saveDirty } from "./taskstore.js";
+import { loadNotes, saveNotes, loadNotesDirty, saveNotesDirty } from "./notestore.js";
 import { cachedMonth } from "./store.js";
 import { monthsNeeded } from "./schedule.js";
 
 const T = window.__TAURI__;
-const PULLED_KEY = "island.sync.lastPulled";
+// Tiap tabel punya penyimpanan lokal, daftar perubahan yang belum terkirim, dan waktu ambil terakhir sendiri.
+const KINDS = [
+  { table: "tasks", pulledKey: "island.sync.lastPulled", toRow: taskToRow, fromRow: rowToTask,
+    load: loadTasks, save: saveTasks, loadDirty, saveDirty },
+  { table: "notes", pulledKey: "island.sync.lastPulledNotes", toRow: noteToRow, fromRow: rowToNote,
+    load: loadNotes, save: saveNotes, loadDirty: loadNotesDirty, saveDirty: saveNotesDirty },
+];
 const EVERY_MS = 5 * 60 * 1000;
 
 let client = null;
 let channel = null;
 let session = null;
 let running = false;
+let again = false; // ada perubahan saat sinkron berjalan: ulangi setelah selesai
 let pushTimer = null;
 let status = { state: "off" };
 let getPlace = () => ({ id: "", name: "" });
@@ -38,28 +46,28 @@ function makeClient() {
 
 // ---------- Kirim dan ambil ----------
 
-async function push() {
-  const ids = loadDirty();
+async function push(k) {
+  const ids = k.loadDirty();
   if (!session || !ids.length) return;
   const set = new Set(ids);
-  const rows = loadTasks().filter((t) => set.has(t.id)).map(taskToRow);
+  const rows = k.load().filter((x) => set.has(x.id)).map(k.toRow);
   if (rows.length) {
-    const { error } = await client.from("tasks").upsert(rows, { onConflict: "id" });
+    const { error } = await client.from(k.table).upsert(rows, { onConflict: "id" });
     if (error) throw error;
   }
   // Hanya hapus yang benar-benar terkirim; perubahan baru selama mengirim tetap menunggu.
-  saveDirty(loadDirty().filter((id) => !set.has(id)));
+  k.saveDirty(k.loadDirty().filter((id) => !set.has(id)));
 }
 
-async function pull() {
+async function pull(k) {
   if (!session) return;
   const startedAt = new Date().toISOString();
-  const since = pullSince(localStorage.getItem(PULLED_KEY));
+  const since = pullSince(localStorage.getItem(k.pulledKey));
   let from = 0;
   const all = [];
   // Per halaman 1000 baris (batas bawaan Supabase).
   for (;;) {
-    let q = client.from("tasks").select("*").order("updated_at", { ascending: true }).range(from, from + 999);
+    let q = client.from(k.table).select("*").order("updated_at", { ascending: true }).range(from, from + 999);
     if (since) q = q.gt("updated_at", since);
     const { data, error } = await q;
     if (error) throw error;
@@ -67,14 +75,14 @@ async function pull() {
     if (data.length < 1000) break;
     from += 1000;
   }
-  applyRemote(all);
-  localStorage.setItem(PULLED_KEY, startedAt);
+  applyRemote(k, all);
+  localStorage.setItem(k.pulledKey, startedAt);
 }
 
-function applyRemote(rows) {
+function applyRemote(k, rows) {
   if (!rows.length) return;
-  const { items, changed } = mergeItems(loadTasks(), rows.map(rowToTask));
-  if (changed) saveTasks(items, { fromSync: true });
+  const { items, changed } = mergeItems(k.load(), rows.map(k.fromRow));
+  if (changed) k.save(items, { fromSync: true });
 }
 
 /** Jadwal bulan ini dan bulan berikutnya, supaya HP memakai jadwal Kemenag yang sama. */
@@ -93,12 +101,16 @@ async function pushSchedule() {
 }
 
 export async function syncNow() {
-  if (!session || running) return;
+  if (!session) return;
+  if (running) { again = true; return; }
   running = true;
+  again = false;
   setStatus({ state: "syncing" });
   try {
-    await push();
-    await pull();
+    for (const k of KINDS) {
+      await push(k);
+      await pull(k);
+    }
     await pushSchedule();
     setStatus({ state: "ok", at: Date.now(), error: null });
   } catch (e) {
@@ -106,6 +118,7 @@ export async function syncNow() {
     setStatus({ state: "error", error: friendly(e) });
   } finally {
     running = false;
+    if (again) setTimeout(() => syncNow(), 500);
   }
 }
 
@@ -121,10 +134,13 @@ function friendly(e) {
 
 function startRealtime() {
   if (channel || !session) return;
-  channel = client.channel("tasks-laptop")
-    .on("postgres_changes", { event: "*", schema: "public", table: "tasks" }, (payload) => {
-      if (payload.new?.id) applyRemote([payload.new]);
-    })
+  channel = client.channel("laptop");
+  for (const k of KINDS) {
+    channel.on("postgres_changes", { event: "*", schema: "public", table: k.table }, (payload) => {
+      if (payload.new?.id) applyRemote(k, [payload.new]);
+    });
+  }
+  channel
     .subscribe((s) => {
       // Tersambung lagi setelah putus: ambil yang terlewat.
       if (s === "SUBSCRIBED") syncNow();
@@ -143,9 +159,11 @@ async function login({ email, password }) {
   const { data, error } = await client.auth.signInWithPassword({ email: String(email || "").trim(), password: String(password || "") });
   if (error) return setStatus({ state: "off", error: friendly(error) });
   session = data.session;
-  // Task yang sudah ada di laptop ikut dikirim sekali.
-  saveDirty([...loadDirty(), ...loadTasks().map((t) => t.id)]);
-  localStorage.removeItem(PULLED_KEY);
+  // Task dan notes yang sudah ada di laptop ikut dikirim sekali.
+  for (const k of KINDS) {
+    k.saveDirty([...k.loadDirty(), ...k.load().map((x) => x.id)]);
+    localStorage.removeItem(k.pulledKey);
+  }
   startRealtime();
   await syncNow();
 }
@@ -154,7 +172,7 @@ async function logout() {
   stopRealtime();
   try { await client?.auth.signOut(); } catch { /* tetap keluar di laptop */ }
   session = null;
-  localStorage.removeItem(PULLED_KEY);
+  for (const k of KINDS) localStorage.removeItem(k.pulledKey);
   setStatus({ state: "off", at: null, error: null });
 }
 
@@ -166,11 +184,13 @@ export async function startSync({ place }) {
     await T.event.listen("sync:logout", () => logout());
     await T.event.listen("sync:now", () => syncNow());
     await T.event.listen("sync:get-status", () => setStatus({}));
-    await T.event.listen("tasks:changed", (e) => {
+    const soon = (e) => {
       if (e.payload?.fromSync || !session) return;
       clearTimeout(pushTimer);
       pushTimer = setTimeout(() => syncNow(), 1500);
-    });
+    };
+    await T.event.listen("tasks:changed", soon);
+    await T.event.listen("notes:changed", soon);
     await T.event.listen("schedule:refresh", () => setTimeout(() => syncNow(), 3000));
   }
   setInterval(syncNow, EVERY_MS);

@@ -39,7 +39,7 @@ Aplikasi mengecek `latest.json` di Releases satu menit setelah mulai, lalu setia
 
 ## Sinkron dengan HP
 
-Task (dan notes di web app) tersimpan di Supabase. Di laptop: Pengaturan › Sinkron dengan HP, masuk dengan email dan password. Di HP: buka https://ilyasmaulana.github.io/island-sholat/ di Chrome, masuk dengan akun yang sama, lalu pilih "Tambahkan ke layar utama". Skema database ada di `supabase/schema.sql`; alamat proyek dan publishable key di `src/js/config.js`. Web app ada di `web/` dan dibangun dengan `npm run web` (GitHub Pages lewat workflow `deploy-web.yml`).
+Task dan notes tersimpan di Supabase. Di laptop: Pengaturan › Sinkron dengan HP, masuk dengan email dan password. Di HP: buka https://ilyasmaulana.github.io/island-sholat/ di Chrome, masuk dengan akun yang sama, lalu pilih "Tambahkan ke layar utama". Skema database ada di `supabase/schema.sql`; alamat proyek dan publishable key di `src/js/config.js`. Web app ada di `web/` dan dibangun dengan `npm run web` (GitHub Pages lewat workflow `deploy-web.yml`).
 
 ## Cara pakai
 
@@ -47,7 +47,8 @@ Task (dan notes di web app) tersimpan di Supabase. Di laptop: Pengaturan › Sin
 - Island muncul otomatis di tengah atas layar, dan ikut jalan saat laptop menyala (bisa dimatikan di Pengaturan).
 - **Ctrl + Alt + S** menampilkan jadwal berikutnya selama 8 detik dari aplikasi mana pun.
 - Klik ikon di system tray untuk: tampilkan jadwal, sembunyikan island 1 jam, pengaturan, keluar.
-- **Task per waktu sholat.** Task tidak diberi jam, tapi ditempel ke blok di antara dua waktu sholat ("Setelah Dzuhur" = sejak Dzuhur sampai Ashar), ditambah blok "Kapan saja". Buka island dari pil lalu klik **Task** untuk melihat, mencentang, dan menambah task blok yang sedang berjalan. Menjelang waktu berikutnya, task yang belum selesai ikut ditampilkan dengan pilihan **Pindah** ke blok berikutnya atau **Biarkan**. Semua blok hari ini dan besok ada di jendela **Task hari ini…** dari menu tray. Untuk sekarang task hanya tersimpan di laptop ini; sinkron dengan HP menyusul.
+- **Task per waktu sholat.** Task tidak diberi jam, tapi ditempel ke blok di antara dua waktu sholat ("Setelah Dzuhur" = sejak Dzuhur sampai Ashar), ditambah blok "Kapan saja". Buka island dari pil lalu klik **Task** untuk melihat, mencentang, dan menambah task blok yang sedang berjalan. Menjelang waktu berikutnya, task yang belum selesai ikut ditampilkan dengan pilihan **Pindah** ke blok berikutnya atau **Biarkan**. Semua blok hari ini dan besok ada di jendela **Task hari ini…** dari menu tray. Task tersinkron dengan HP setelah masuk di Pengaturan › Sinkron dengan HP.
+- **Notes.** Jendela **Notes…** (menu tray, atau ikon catatan di island) berisi daftar notes, folder, pencarian, dan editor yang menyimpan otomatis. Isinya sama dengan tab Notes di web app HP. `Ctrl+N` note baru, `Ctrl+F` cari.
 - Saat island diam atau sedang countdown, klik **tembus** ke aplikasi di bawahnya. Island hanya bisa diklik saat masuk waktu (tombol Oke dan Matikan azan).
 
 ## Suara azan

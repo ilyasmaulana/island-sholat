@@ -318,6 +318,7 @@ function renderNear(state, stage, now = new Date()) {
     extra = `<div class="btns">
       <button class="more${sOpen ? " on" : ""}" id="more" type="button" aria-expanded="${sOpen}">Jadwal${CHEV(sOpen)}</button>
       ${bt ? `<button class="more${tOpen ? " on" : ""}" id="tbtn" type="button" aria-expanded="${tOpen}">${tLabel}${CHEV(tOpen)}</button>` : ""}
+      <button class="more sq" id="nbtn" type="button" aria-label="Notes" title="Notes"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="3"></rect><path d="M9 9h6M9 13h6M9 17h3"></path></svg></button>
     </div>`;
   } else if (left.length) {
     const cur = currentBlock(state);
@@ -355,6 +356,9 @@ function renderNear(state, stage, now = new Date()) {
   };
   document.getElementById("more")?.addEventListener("click", () => toggle("schedule"));
   document.getElementById("tbtn")?.addEventListener("click", () => toggle("tasks"));
+  document.getElementById("nbtn")?.addEventListener("click", () => {
+    T?.core?.invoke("show_notes").catch((e) => console.warn("Jendela notes gagal dibuka", e));
+  });
   bindTasks(state);
 }
 

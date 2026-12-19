@@ -5,7 +5,8 @@
   "windows": [
     "island",
     "settings",
-    "tasks"
+    "tasks",
+    "notes"
   ],
   "permissions": [
     "core:default",

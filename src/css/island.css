@@ -64,6 +64,7 @@ body { width: 100vw; height: 100vh; color: var(--text); }
 .btns .more, .tacts .more { margin-top: 0; padding: 0 10px 0 12px; gap: 5px; }
 .more.on { background: #2A2416; box-shadow: inset 0 0 0 1px var(--gold); color: var(--cream); }
 .more.gold { color: var(--cream); }
+.btns .more.sq { width: 32px; padding: 0; justify-content: center; flex-shrink: 0; }
 .near .remind { margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--cream); }
 
 /* Task blok yang sedang berjalan */
