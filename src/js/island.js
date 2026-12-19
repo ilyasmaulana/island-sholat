@@ -169,8 +169,10 @@ function renderNear(state, isPeek) {
     </span></button>
   </div>`;
   document.getElementById("collapse").addEventListener("click", () => {
-    if (isPeek) peekUntil = 0;
-    else collapsedKey = state.eventKey;
+    // Kecilkan selalu menang: tutup "intip", dan kalau sedang di rentang pengingat,
+    // jangan buka otomatis lagi sampai masuk waktu.
+    peekUntil = 0;
+    if (state.stage === "near") collapsedKey = state.eventKey;
     tick();
   });
 }

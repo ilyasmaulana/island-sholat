@@ -86,7 +86,7 @@ test("pil: hitung mundur jauh dari waktu", () => {
   assert.equal(info.mode, "normal");
   assert.equal(info.label, "15:17");
   assert.equal(info.value, "\u22122:20:59");
-  assert.equal(info.icon, "dzuhur");
+  assert.equal(info.icon, "ashar");
 });
 
 test("pil: emas saat dalam rentang pengingat", () => {
@@ -124,4 +124,11 @@ test("lokasi: memilih hasil myQuran yang cocok", () => {
   assert.equal(pickKabkota(tng, { name: "Tangerang Selatan", type: "KOTA" }).id, "3");
   assert.equal(pickKabkota(tng, { name: "Tangerang", type: "KOTA" }).id, "2");
   assert.equal(pickKabkota([{ id: "x", lokasi: "KOTA MEDAN" }], { name: "Bandung", type: "KOTA" }), null);
+});
+
+test("pil: ikon mengikuti waktu yang dihitung mundur (jam 11:45 → Dzuhur)", () => {
+  const now = d(11, 45, 0);
+  const info = pillInfo(computeState(days, now), now, 10);
+  assert.equal(info.icon, "dzuhur");
+  assert.equal(info.mode, "soon");
 });

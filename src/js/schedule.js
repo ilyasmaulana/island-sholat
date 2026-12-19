@@ -111,11 +111,11 @@ export function pillInfo(state, now, leadMinutes = 10) {
   const next = state.next;
   if (!next) return { mode: "none", icon: cur?.prayer || "isya", label: null, value: "" };
   const left = next.at - now;
-  // Ikon: langit waktu yang sedang berjalan (waktu sebelum `next`).
+  // Ikon: langit waktu yang sedang dihitung mundur.
   return {
     mode: left <= leadMinutes * 60 * 1000 ? "soon" : "normal",
     prayer: next.prayer,
-    icon: cur?.prayer || null,
+    icon: next.prayer,
     label: next.time,
     value: `\u2212${formatClock(left)}`,
   };
