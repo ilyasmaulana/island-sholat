@@ -40,6 +40,12 @@ create table if not exists public.schedule (
 create index if not exists tasks_user_updated on public.tasks (user_id, updated_at);
 create index if not exists notes_user_updated on public.notes (user_id, updated_at);
 
+-- ---------- Akses lewat API hanya untuk pengguna yang sudah login ----------
+-- Ditulis eksplisit, supaya tetap jalan walau "Grant API access to new tables automatically" tidak dicentang.
+
+revoke all on public.tasks, public.notes, public.schedule from anon;
+grant select, insert, update, delete on public.tasks, public.notes, public.schedule to authenticated;
+
 -- ---------- Hanya pemilik yang bisa membaca dan mengubah datanya ----------
 
 alter table public.tasks enable row level security;
