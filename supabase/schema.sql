@@ -27,6 +27,16 @@ create table if not exists public.notes (
   updated_at  timestamptz not null default now()
 );
 
+-- Jadwal sholat bulanan dari laptop (Kemenag via myQuran), supaya HP memakai jadwal yang sama.
+create table if not exists public.schedule (
+  user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  month       text not null check (month ~ '^\d{4}-\d{2}$'),
+  place       text not null default '',
+  days        jsonb not null,
+  updated_at  timestamptz not null default now(),
+  primary key (user_id, month)
+);
+
 create index if not exists tasks_user_updated on public.tasks (user_id, updated_at);
 create index if not exists notes_user_updated on public.notes (user_id, updated_at);
 
@@ -34,6 +44,7 @@ create index if not exists notes_user_updated on public.notes (user_id, updated_
 
 alter table public.tasks enable row level security;
 alter table public.notes enable row level security;
+alter table public.schedule enable row level security;
 
 drop policy if exists "pemilik" on public.tasks;
 create policy "pemilik" on public.tasks
@@ -43,6 +54,12 @@ create policy "pemilik" on public.tasks
 
 drop policy if exists "pemilik" on public.notes;
 create policy "pemilik" on public.notes
+  for all to authenticated
+  using (user_id = (select auth.uid()))
+  with check (user_id = (select auth.uid()));
+
+drop policy if exists "pemilik" on public.schedule;
+create policy "pemilik" on public.schedule
   for all to authenticated
   using (user_id = (select auth.uid()))
   with check (user_id = (select auth.uid()));
