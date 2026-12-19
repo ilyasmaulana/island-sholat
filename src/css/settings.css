@@ -15,7 +15,10 @@ legend { padding: 0; margin-bottom: 10px; }
 
 /* Kolom teks dan tombol */
 .search { display: flex; gap: 8px; }
-input[type="search"] {
+.login { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.login label { font-size: 13px; color: var(--soft); }
+.login .btn { margin-top: 6px; justify-self: start; }
+input[type="search"], input[type="email"], input[type="password"] {
   flex: 1; height: 44px; padding: 0 12px; border-radius: 10px;
   border: 1px solid var(--line); background: var(--ink); color: var(--text); font: inherit;
 }

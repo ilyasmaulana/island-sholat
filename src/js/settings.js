@@ -1,6 +1,7 @@
 import { loadSettings, saveSettings, searchKabkota, fetchMonth, cachedMonth, detectLocation } from "./store.js";
 import { PRAYERS, ym } from "./schedule.js";
 import { SCENES } from "./scenes.js";
+import { syncConfigured, WEB_APP_URL } from "./config.js";
 
 const T = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -256,6 +257,35 @@ renderLocation();
 bindRadios("lead", "leadMinutes", Number);
 bindRadios("position", "position");
 bindRadios("motion", "motion");
+
+// ---------- Sinkron dengan HP ----------
+// Login dijalankan oleh jendela island (pemegang sesi); di sini hanya formulir dan status.
+function renderSync(st = { state: "off" }) {
+  const on = !!st.email && st.state !== "off";
+  const ready = syncConfigured();
+  $("sync-form").hidden = on || !ready;
+  $("sync-on").hidden = !on;
+  $("sync-login").disabled = st.state === "syncing";
+  $("sync-login").textContent = st.state === "syncing" && !on ? "Masuk…" : "Masuk";
+  if (on) {
+    $("sync-who").textContent = `Masuk sebagai ${st.email}`;
+    $("sync-when").textContent = st.state === "syncing" ? "Menyinkronkan…"
+      : st.at ? `Tersinkron ${new Date(st.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}` : "";
+  }
+  $("sync-msg").textContent = !ready ? "Sinkron belum aktif di versi ini." : st.error || "";
+  $("sync-help").textContent = ready ? `Di HP, buka ${WEB_APP_URL} di Chrome lalu masuk dengan akun yang sama.` : "";
+}
+renderSync();
+T?.event?.listen("sync:status", (e) => renderSync(e.payload || {}));
+T?.event?.emit("sync:get-status");
+window.addEventListener("focus", () => T?.event?.emit("sync:get-status"));
+$("sync-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  T?.event?.emit("sync:login", { email: $("sync-email").value, password: $("sync-pass").value });
+  $("sync-pass").value = "";
+});
+$("sync-now").addEventListener("click", () => T?.event?.emit("sync:now"));
+$("sync-out").addEventListener("click", () => T?.event?.emit("sync:logout"));
 // Beri tahu bila Windows sedang meminta animasi dikurangi, karena itu yang membuat island diam.
 const reduceQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
 function motionHint() {

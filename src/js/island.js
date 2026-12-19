@@ -3,6 +3,7 @@ import { loadSettings, saveSettings, loadDays, detectLocation } from "./store.js
 import { SCENES } from "./scenes.js";
 import { blockName, prayerName, currentBlock, nextBlock, tasksIn, progress, leftovers, addTask, setDone, moveTasks } from "./tasks.js";
 import { loadTasks, saveTasks } from "./taskstore.js";
+import { startSync } from "./sync.js";
 
 const T = window.__TAURI__;
 const win = T?.window?.getCurrentWindow?.();
@@ -661,6 +662,8 @@ async function start() {
   ensureAutostart();
   autoLocate();
   announceUpdated();
+  startSync({ place: () => ({ id: settings.kabkotaId, name: settings.kabkotaName }) })
+    .catch((e) => console.warn("Sinkron gagal dimulai", e));
   setTimeout(checkUpdate, 60 * 1000);
   setInterval(checkUpdate, CHECK_MS);
 

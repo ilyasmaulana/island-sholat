@@ -58,6 +58,26 @@
         <label class="row">Notifikasi sistem juga<input class="sw" type="checkbox" role="switch" data-key="notify"></label>
       </section>
 
+      <section aria-labelledby="h-sync">
+        <h2 id="h-sync">Sinkron dengan HP</h2>
+        <form id="sync-form" class="login" hidden>
+          <label for="sync-email">Email</label>
+          <input id="sync-email" type="email" autocomplete="username" required>
+          <label for="sync-pass">Password</label>
+          <input id="sync-pass" type="password" autocomplete="current-password" required>
+          <button class="btn primary" id="sync-login" type="submit">Masuk</button>
+        </form>
+        <div id="sync-on" class="status" hidden>
+          <span class="stack"><span id="sync-who"></span><span class="hint" id="sync-when"></span></span>
+          <span class="actions">
+            <button class="btn" id="sync-now" type="button">Sinkronkan</button>
+            <button class="btn" id="sync-out" type="button">Keluar</button>
+          </span>
+        </div>
+        <p class="hint" id="sync-msg" role="status" aria-live="polite" style="margin:0"></p>
+        <p class="hint" id="sync-help" style="margin:0"></p>
+      </section>
+
     </div>
 
     <div class="col">
