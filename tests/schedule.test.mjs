@@ -60,7 +60,7 @@ test("pergantian bulan dan tahun", () => {
 });
 
 test("format sisa waktu", () => {
-  assert.equal(formatLeft(65 * 60 * 1000), "1 j 5 m");
+  assert.equal(formatLeft(65 * 60 * 1000), "1:05:00");
   assert.equal(formatLeft(59_500), "01:00");
   assert.equal(formatLeft(-5), "00:00");
 });

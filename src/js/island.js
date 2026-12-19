@@ -9,7 +9,8 @@ const announceEl = document.getElementById("announce");
 
 const PEEK_MS = 8000;
 const HHMM = /^\d{2}:\d{2}$/;
-const BIG = { near: [520, 172], peek: [520, 172], time: [520, 190] };
+const BIG = { near: [520, 172], peek: [520, 172], peekfull: [520, 328], time: [520, 190] };
+const FULL_MS = 2 * 60 * 1000;   // jadwal lengkap tetap terbuka 2 menit
 const MORPH_MS = 650;
 
 let settings = loadSettings();
@@ -18,6 +19,7 @@ let loadedFor = null;          // "id|YYYY-MM-DD" yang jadwalnya sudah dimuat
 let dismissedKey = null;       // waktu sholat yang sudah ditutup dengan "Oke"
 let collapsedKey = null;       // pengingat yang sudah dikecilkan
 let peekUntil = 0;
+let expanded = false;          // "Lihat semua jadwal" sedang terbuka
 let snoozeUntil = 0;
 let shownStage = null;
 let shownKey = null;
@@ -62,14 +64,13 @@ async function placeWindow([w, h] = winSize) {
 /** Besarkan jendela dulu sebelum island membesar; kecilkan sesudah animasi selesai. */
 async function fitWindow(stage) {
   clearTimeout(resizeTimer);
-  if (BIG[stage]) {
-    await placeWindow(BIG[stage]);
-  } else {
-    const w = Math.ceil(el.getBoundingClientRect().width) + 16;
-    const target = [Math.max(80, w), 42];
-    if (winSize[0] > target[0]) resizeTimer = setTimeout(() => placeWindow(target), MORPH_MS);
-    else await placeWindow(target);
-  }
+  let target;
+  if (BIG[stage]) target = BIG[stage];
+  else target = [Math.max(80, Math.ceil(el.getBoundingClientRect().width) + 16), 42];
+  // Membesar: jendela dulu, baru island. Mengecil: island dulu, jendela menyusul.
+  const shrinking = target[0] < winSize[0] || target[1] < winSize[1];
+  if (shrinking) resizeTimer = setTimeout(() => placeWindow(target), MORPH_MS);
+  else await placeWindow(target);
 }
 
 // ---------- Suara dan notifikasi ----------
@@ -154,25 +155,57 @@ function renderNoData() {
   el.style.width = `${Math.ceil(el.firstElementChild.scrollWidth)}px`;
 }
 
-function renderNear(state, isPeek) {
+const CHEV = (up) => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${up ? "M6 15l6-6 6 6" : "M6 9l6 6 6-6"}"></path></svg>`;
+
+function scheduleHtml(state, now) {
+  const today = ymd(now);
+  const row = days[today];
+  if (!row) return "";
+  const nextKey = state.next ? `${state.next.date}:${state.next.prayer}` : null;
+  const chips = PRAYERS.map((p) => {
+    const t = safeTime(row[p] || "");
+    const at = new Date(`${today}T${t}:00`);
+    const isNext = nextKey === `${today}:${p}`;
+    const past = !isNext && at <= now;
+    const cls = isNext ? "chip next" : past ? "chip past" : "chip";
+    const badge = isNext ? "Berikutnya" : past ? "Lewat" : "";
+    return `<li class="${cls}">${SCENES[p].icon}<span class="n">${label(p)}</span><span class="t">${digits(t)}</span><span class="badge">${badge}</span></li>`;
+  }).join("");
+  const date = now.toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
+  return `<div class="schedule">
+    <div class="sched-head"><span>${esc(date)}</span><span>${place(settings.kabkotaName)}</span></div>
+    <ul class="chips" aria-label="Jadwal sholat hari ini">${chips}</ul>
+  </div>`;
+}
+
+function renderNear(state, isPeek, now = new Date()) {
   el.style.width = "";
   const p = state.next.prayer;
+  const extra = isPeek
+    ? `<button class="more" id="more" aria-expanded="${expanded}">${expanded ? "Sembunyikan jadwal" : "Lihat semua jadwal"}${CHEV(expanded)}</button>`
+    : `<span class="place">${place(settings.kabkotaName)}</span>`;
   el.innerHTML = `<div class="near fade">
     <div class="info">
       <span class="label">Menuju ${label(p)} · ${safeTime(state.next.time)}</span>
       <span class="count" id="count">${digits(formatLeft(state.msLeft))}</span>
-      <span class="place">${place(settings.kabkotaName)}</span>
+      ${extra}
     </div>
     ${SCENES[p].window}
     <button class="collapse" id="collapse" aria-label="Kecilkan island"><span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>
     </span></button>
-  </div>`;
+  </div>${isPeek && expanded ? scheduleHtml(state, now) : ""}`;
   document.getElementById("collapse").addEventListener("click", () => {
     // Kecilkan selalu menang: tutup "intip", dan kalau sedang di rentang pengingat,
     // jangan buka otomatis lagi sampai masuk waktu.
     peekUntil = 0;
+    expanded = false;
     if (state.stage === "near") collapsedKey = state.eventKey;
+    tick();
+  });
+  document.getElementById("more")?.addEventListener("click", () => {
+    expanded = !expanded;
+    peekUntil = Date.now() + (expanded ? FULL_MS : PEEK_MS);
     tick();
   });
 }
@@ -230,10 +263,11 @@ async function step() {
   const state = computeState(days, now, { leadMinutes: settings.leadMinutes, dismissedKey });
   let stage = state.stage;
 
+  if (now >= peekUntil) expanded = false;
   if (stage === "time") {
     snoozeUntil = 0; // masuk waktu selalu tampil, walau disembunyikan atau dikecilkan
   } else if (now < peekUntil && state.next) {
-    stage = "peek";
+    stage = expanded ? "peekfull" : "peek";
   } else if (stage === "near" && state.eventKey === collapsedKey) {
     stage = "idle";
   }
@@ -247,7 +281,7 @@ async function step() {
   const info = pillInfo(state, now, settings.leadMinutes);
   const key = stage === "idle"
     ? `idle|${info.mode}|${info.prayer}`
-    : `${stage}|${state.eventKey || state.next?.prayer || ""}`;
+    : `${stage}|${state.eventKey || state.next?.prayer || ""}|${state.next?.date || ""}`;
 
   if (key !== shownKey) {
     const grow = BIG[stage] && !BIG[shownStage];
@@ -255,12 +289,13 @@ async function step() {
     shownKey = key;
     el.dataset.stage = stage === "nodata" ? "idle" : stage;
     if (stage === "time") renderTime(state);
-    else if (stage === "near" || stage === "peek") renderNear(state, stage === "peek");
+    else if (stage === "near" || stage === "peek" || stage === "peekfull") renderNear(state, stage !== "near", now);
     else if (stage === "nodata") renderNoData();
     else renderIdle(state, info);
     if (!grow) fitWindow(stage);
 
     if (stage !== shownStage) {
+      const prev = shownStage;
       shownStage = stage;
       if (stage === "near") {
         const p = state.next.prayer;
@@ -277,11 +312,13 @@ async function step() {
           notify(`Waktunya ${label(p)}`, `${safeTime(state.current.time)} · ${titleCase(settings.kabkotaName)}`);
           playAzan(p);
         }
-      } else if (stage === "peek") {
+      } else if (stage === "peekfull") {
+        announce("Jadwal sholat hari ini ditampilkan");
+      } else if (stage === "peek" && prev !== "peekfull") {
         announce(`Berikutnya ${label(state.next.prayer)} pukul ${safeTime(state.next.time)}, ${formatLeft(state.msLeft)} lagi`);
       }
     }
-  } else if (stage === "near" || stage === "peek") {
+  } else if (stage === "near" || stage === "peek" || stage === "peekfull") {
     const c = document.getElementById("count");
     if (c) c.innerHTML = digits(formatLeft(state.msLeft));
   } else if (stage === "idle") {

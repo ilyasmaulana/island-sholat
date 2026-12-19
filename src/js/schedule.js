@@ -74,14 +74,14 @@ export function computeState(days, now, { leadMinutes = 10, dismissedKey = null 
   return { stage: "idle", current, next, msLeft: next ? next.at - now : null, eventKey: null };
 }
 
-/** "08:12" (menit:detik) untuk sisa waktu di bawah satu jam, "1 j 24 m" di atasnya. */
+/** "08:12" (menit:detik) di bawah satu jam, "2:15:12" (jam:menit:detik) di atasnya. */
 export function formatLeft(ms) {
   if (ms == null) return "--:--";
   const total = Math.max(0, Math.ceil(ms / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = total % 60;
-  if (h > 0) return `${h} j ${m} m`;
+  if (h > 0) return `${h}:${pad(m)}:${pad(s)}`;
   return `${pad(m)}:${pad(s)}`;
 }
 
