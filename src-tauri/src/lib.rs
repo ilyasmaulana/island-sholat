@@ -13,9 +13,37 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
+/// Pertama kali dibuka: taruh jendela task di kiri bawah layar, supaya tidak tertutup island
+/// di tengah atas. Sesudah itu jendela tetap di tempat terakhir kamu memindahkannya.
+static TASKS_PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+fn place_bottom_left(app: &AppHandle, w: &tauri::WebviewWindow) {
+    // Layar yang sama dengan island; bila tidak ada, layar utama.
+    let monitor = app
+        .get_webview_window("island")
+        .and_then(|i| i.current_monitor().ok().flatten())
+        .or_else(|| w.primary_monitor().ok().flatten());
+    let Some(m) = monitor else { return };
+    let area = m.work_area();
+    let margin = (16.0 * m.scale_factor()).round() as i32;
+    let Ok(mut size) = w.outer_size() else { return };
+    // Layar pendek (misalnya 1366x768): kecilkan tinggi jendela supaya muat.
+    let max_h = area.size.height.saturating_sub(2 * margin as u32);
+    if size.height > max_h && max_h > 0 {
+        let _ = w.set_size(tauri::PhysicalSize::new(size.width, max_h));
+        size.height = max_h;
+    }
+    let x = area.position.x + margin;
+    let y = (area.position.y + area.size.height as i32 - size.height as i32 - margin).max(area.position.y);
+    let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+}
+
 /// Membuka jendela task dan membawanya ke depan.
 fn open_tasks(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("tasks") {
+        if !TASKS_PLACED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            place_bottom_left(app, &w);
+        }
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();

@@ -49,6 +49,7 @@ input[type="search"] {
 .seg { display: grid; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ink); }
 .seg.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .seg.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seg.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .seg label { position: relative; cursor: pointer; }
 .seg span { display: flex; height: 44px; align-items: center; justify-content: center; border-radius: 9px; font-weight: 600; color: var(--muted); transition: background .15s, color .15s, box-shadow .15s; }
 .seg label:hover span { color: var(--text); }

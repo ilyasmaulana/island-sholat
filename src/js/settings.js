@@ -255,6 +255,18 @@ T?.app?.getVersion?.().then((v) => { $("versi").textContent = v; }).catch(() => 
 renderLocation();
 bindRadios("lead", "leadMinutes", Number);
 bindRadios("position", "position");
+bindRadios("motion", "motion");
+// Beri tahu bila Windows sedang meminta animasi dikurangi, karena itu yang membuat island diam.
+const reduceQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function motionHint() {
+  const sys = s.motion === "system";
+  $("motion-hint").textContent = sys && reduceQuery?.matches
+    ? "Efek animasi Windows sedang mati, jadi island tidak beranimasi. Pilih \"Selalu\" untuk tetap menyalakannya."
+    : "";
+}
+motionHint();
+reduceQuery?.addEventListener?.("change", motionHint);
+document.querySelectorAll('input[name="motion"]').forEach((r) => r.addEventListener("change", () => setTimeout(motionHint)));
 bindSwitches();
 renderChips();
 bindVolume();

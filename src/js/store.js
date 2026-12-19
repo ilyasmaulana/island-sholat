@@ -18,14 +18,17 @@ export const DEFAULTS = {
   volume: 60,
   position: "center",
   alwaysOnTop: true,
-  animation: true,
+  animation: true,            // lama; diganti "motion"
+  motion: "system",           // "system" (ikuti Windows) | "on" | "off"
   autostart: true,
 };
 
 export function loadSettings() {
   try {
     const raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
-    return { ...DEFAULTS, ...raw, azanFor: { ...DEFAULTS.azanFor, ...(raw.azanFor || {}) } };
+    // Pengaturan lama "animation: false" berarti animasi dimatikan.
+    const motion = raw.motion || (raw.animation === false ? "off" : DEFAULTS.motion);
+    return { ...DEFAULTS, ...raw, motion, azanFor: { ...DEFAULTS.azanFor, ...(raw.azanFor || {}) } };
   } catch {
     return { ...DEFAULTS };
   }

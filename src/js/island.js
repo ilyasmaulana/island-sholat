@@ -500,10 +500,18 @@ async function step() {
   }
 }
 
+// Animasi: "Ikuti Windows" mematikannya bila efek animasi Windows dimatikan.
+const reduceQuery = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+function applyMotion() {
+  const off = settings.motion === "off" || (settings.motion !== "on" && !!reduceQuery?.matches);
+  document.body.classList.toggle("no-anim", off);
+}
+reduceQuery?.addEventListener?.("change", applyMotion);
+
 function applySettings(next) {
   const locationChanged = next.kabkotaId !== settings.kabkotaId;
   settings = next;
-  document.body.classList.toggle("no-anim", !settings.animation);
+  applyMotion();
   win?.setAlwaysOnTop(!!settings.alwaysOnTop).catch(() => {});
   if (locationChanged) loadedFor = null;
   shownKey = null;

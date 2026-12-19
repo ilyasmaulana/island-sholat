@@ -71,7 +71,15 @@
           </div>
         </fieldset>
         <label class="row">Selalu di atas jendela lain<input class="sw" type="checkbox" role="switch" data-key="alwaysOnTop"></label>
-        <label class="row"><span class="stack">Animasi saat masuk waktu<span class="hint">Tetap mengikuti pengaturan kurangi gerakan di sistem</span></span><input class="sw" type="checkbox" role="switch" data-key="animation"></label>
+        <fieldset>
+          <legend>Animasi island dan ilustrasi</legend>
+          <div class="seg three">
+            <label><input type="radio" name="motion" value="system"><span>Ikuti Windows</span></label>
+            <label><input type="radio" name="motion" value="on"><span>Selalu</span></label>
+            <label><input type="radio" name="motion" value="off"><span>Mati</span></label>
+          </div>
+        </fieldset>
+        <p class="hint" id="motion-hint" role="status" style="margin:0"></p>
       </section>
 
       <section aria-labelledby="h-azan">

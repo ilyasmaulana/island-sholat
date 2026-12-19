@@ -39,6 +39,7 @@ Aplikasi mengecek `latest.json` di Releases satu menit setelah mulai, lalu setia
 
 ## Cara pakai
 
+- Ilustrasi langit bergerak halus (awan berarak, cahaya matahari/bulan, bintang berkelip). Di Pengaturan, **Animasi** bisa "Ikuti Windows" (mati bila efek animasi Windows dimatikan), "Selalu", atau "Mati".
 - Island muncul otomatis di tengah atas layar, dan ikut jalan saat laptop menyala (bisa dimatikan di Pengaturan).
 - **Ctrl + Alt + S** menampilkan jadwal berikutnya selama 8 detik dari aplikasi mana pun.
 - Klik ikon di system tray untuk: tampilkan jadwal, sembunyikan island 1 jam, pengaturan, keluar.
