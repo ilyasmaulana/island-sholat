@@ -37,6 +37,10 @@ Setiap push ke `main` otomatis menjadi rilis baru. Nomor versinya `major.minor` 
 
 Aplikasi mengecek `latest.json` di Releases satu menit setelah mulai, lalu setiap jam (atau saat **Cek pembaruan sekarang** di menu tray diklik). Versi baru diunduh di belakang, lalu dipasang otomatis saat island sedang diam: tidak dalam 30 menit menjelang waktu sholat, tidak dalam 15 menit sesudahnya, dan tidak saat panel island terbuka. Aplikasi keluar beberapa detik, installer memasang versi baru, lalu aplikasi terbuka lagi dan memberi notifikasi. Pilihan **Pasang pembaruan vX** di menu tray tetap ada untuk memasang saat itu juga. Setiap update ditandatangani dengan kunci di Secret `TAURI_SIGNING_PRIVATE_KEY`. Kunci publiknya ada di `tauri.conf.json`. Simpan salinan kunci rahasia di tempat aman: tanpa kunci itu, update berikutnya tidak bisa ditandatangani dan aplikasi yang terpasang akan menolaknya.
 
+## Sinkron dengan HP
+
+Task (dan notes di web app) tersimpan di Supabase. Di laptop: Pengaturan › Sinkron dengan HP, masuk dengan email dan password. Di HP: buka https://ilyasmaulana.github.io/island-sholat/ di Chrome, masuk dengan akun yang sama, lalu pilih "Tambahkan ke layar utama". Skema database ada di `supabase/schema.sql`; alamat proyek dan publishable key di `src/js/config.js`. Web app ada di `web/` dan dibangun dengan `npm run web` (GitHub Pages lewat workflow `deploy-web.yml`).
+
 ## Cara pakai
 
 - Ilustrasi langit bergerak halus (awan berarak, cahaya matahari/bulan, bintang berkelip). Di Pengaturan, **Animasi** bisa "Ikuti Windows" (mati bila efek animasi Windows dimatikan), "Selalu", atau "Mati".
