@@ -422,6 +422,8 @@ async function step() {
     stage = "idle";
   }
 
+  if (downloaded && !installing && quietMoment(stage, state, now)) installUpdate(true);
+
   const hidden = now < snoozeUntil;
   if (hidden !== el.classList.contains("hidden")) {
     el.classList.toggle("hidden", hidden);
@@ -537,40 +539,98 @@ async function autoLocate() {
 }
 
 // ---------- Pembaruan ----------
-// Versi baru tidak dipasang diam-diam: muncul notifikasi, titik di ikon tray,
-// dan pilihan "Pasang pembaruan" di menu tray. Dipasang saat pilihan itu diklik.
+// Dicek tiap jam. Versi baru diunduh di belakang, lalu dipasang sendiri saat island diam
+// (bukan dalam 30 menit menjelang waktu sholat, bukan saat masuk waktu, tidak saat panel terbuka).
+// Di Windows, aplikasi keluar sebentar lalu dibuka lagi oleh installer.
+// Pilihan "Pasang pembaruan" di menu tray tetap ada untuk memasang saat itu juga.
+
+const CHECK_MS = 60 * 60 * 1000;
+const QUIET_MS = 30 * 60 * 1000;     // jangan pasang bila waktu sholat tinggal 30 menit
+const AFTER_QUIET_MS = 15 * 60 * 1000; // ...atau baru masuk 15 menit lalu
+const RETRY_MS = 60 * 60 * 1000;
+const UPDATED_KEY = "island.updatedTo";
 
 let pendingUpdate = null;
+let downloaded = false;
+let downloading = false;
 let installing = false;
+let failedAt = 0;
 
-async function checkUpdate() {
+async function checkUpdate(manual = false) {
   const u = T?.updater;
   if (!u || installing) return;
   try {
     const update = await u.check();
-    if (!update) return;
-    const isNew = pendingUpdate?.version !== update.version;
-    pendingUpdate = update;
-    if (!isNew) return;
-    await T.core.invoke("set_update_available", { version: update.version });
-    notify("Pembaruan tersedia", `Island Sholat v${update.version} siap dipasang. Klik ikon bulan sabit di tray, lalu pilih "Pasang pembaruan".`);
+    if (!update) {
+      if (manual) notify("Sudah versi terbaru", "Tidak ada pembaruan untuk Island Sholat saat ini.");
+      return;
+    }
+    if (pendingUpdate?.version !== update.version) {
+      pendingUpdate = update;
+      downloaded = false;
+      await T.core.invoke("set_update_available", { version: update.version });
+      downloadUpdate();
+    } else if (manual) {
+      notify(`Pembaruan v${update.version} sedang disiapkan`, "Akan dipasang otomatis saat island sedang diam, atau pilih \"Pasang pembaruan\" di menu tray.");
+    }
   } catch (e) {
     console.warn("Cek pembaruan gagal", e);
+    if (manual) notify("Cek pembaruan gagal", "Periksa koneksi internet, lalu coba lagi dari menu tray.");
   }
 }
 
-async function installUpdate() {
+async function downloadUpdate() {
+  if (!pendingUpdate || downloading || downloaded) return;
+  downloading = true;
+  const version = pendingUpdate.version;
+  try {
+    await pendingUpdate.download();
+    if (pendingUpdate?.version === version) downloaded = true;
+  } catch (e) {
+    console.warn("Pembaruan gagal diunduh", e);
+  } finally {
+    downloading = false;
+  }
+}
+
+/** Saat yang aman untuk restart: island diam dan tidak dekat waktu sholat. */
+function quietMoment(stage, state, now) {
+  if (stage !== "idle" || now < peekUntil) return false;
+  if (!state.next || state.next.at - now <= QUIET_MS) return false;
+  if (state.current && now - state.current.at < AFTER_QUIET_MS) return false;
+  return Date.now() - failedAt > RETRY_MS;
+}
+
+async function installUpdate(auto = false) {
   if (!pendingUpdate || installing) return;
   installing = true;
   try {
     stopAzan();
-    await pendingUpdate.downloadAndInstall();
+    localStorage.setItem(UPDATED_KEY, pendingUpdate.version);
+    if (downloaded) await pendingUpdate.install();
+    else await pendingUpdate.downloadAndInstall();
+    // Di Windows installer sudah menutup dan membuka lagi aplikasi; ini untuk sistem lain.
     await T.process?.relaunch?.();
   } catch (e) {
     installing = false;
+    failedAt = Date.now();
+    localStorage.removeItem(UPDATED_KEY);
     console.warn("Pembaruan gagal dipasang", e);
-    notify("Pembaruan gagal", "Coba lagi nanti dari menu tray. Island tetap berjalan dengan versi sekarang.");
+    notify("Pembaruan gagal", auto
+      ? "Akan dicoba lagi nanti. Island tetap berjalan dengan versi sekarang."
+      : "Coba lagi nanti dari menu tray. Island tetap berjalan dengan versi sekarang.");
   }
+}
+
+/** Sesudah dibuka lagi oleh installer: beri tahu versi barunya. */
+async function announceUpdated() {
+  const to = localStorage.getItem(UPDATED_KEY);
+  if (!to) return;
+  localStorage.removeItem(UPDATED_KEY);
+  try {
+    const v = await T?.app?.getVersion?.();
+    if (v === to) notify("Island Sholat diperbarui", `Sekarang memakai versi ${v}.`);
+  } catch { /* tidak penting */ }
 }
 
 async function ensureAutostart() {
@@ -592,12 +652,14 @@ async function start() {
   applySettings(settings);
   ensureAutostart();
   autoLocate();
+  announceUpdated();
   setTimeout(checkUpdate, 60 * 1000);
-  setInterval(checkUpdate, 6 * 60 * 60 * 1000);
+  setInterval(checkUpdate, CHECK_MS);
 
   if (T?.event) {
     await T.event.listen("island:peek", () => { collapsedKey = null; peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
     await T.event.listen("update:install", () => installUpdate());
+    await T.event.listen("update:check", () => checkUpdate(true));
     await T.event.listen("tasks:changed", () => { tasks = loadTasks(); taskRev++; tick(); });
     await T.event.listen("island:snooze", (e) => { snoozeUntil = Date.now() + (Number(e.payload) || 60) * 60000; tick(); });
     await T.event.listen("settings:changed", (e) => applySettings({ ...loadSettings(), ...(e.payload || {}) }));

@@ -40,6 +40,7 @@ fn build_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri
     menu.append(&MenuItem::with_id(app, "tasks", "Task hari ini…", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "snooze", "Sembunyikan island 1 jam", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "Pengaturan…", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "check_update", "Cek pembaruan sekarang", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
     menu.append(&MenuItem::with_id(app, "quit", "Keluar", true, None::<&str>)?)?;
     Ok(menu)
@@ -52,6 +53,9 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         .menu(&menu)
         .show_menu_on_left_click(true)
         .on_menu_event(|app, event| match event.id.as_ref() {
+            "check_update" => {
+                let _ = app.emit_to("island", "update:check", ());
+            }
             "install_update" => {
                 let _ = app.emit_to("island", "update:install", ());
             }
