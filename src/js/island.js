@@ -334,20 +334,40 @@ async function autoLocate() {
   }
 }
 
-// ---------- Pembaruan otomatis ----------
+// ---------- Pembaruan ----------
+// Versi baru tidak dipasang diam-diam: muncul notifikasi, titik di ikon tray,
+// dan pilihan "Pasang pembaruan" di menu tray. Dipasang saat pilihan itu diklik.
+
+let pendingUpdate = null;
+let installing = false;
 
 async function checkUpdate() {
   const u = T?.updater;
-  if (!u) return;
+  if (!u || installing) return;
   try {
     const update = await u.check();
     if (!update) return;
-    // Jangan pasang saat pengingat atau masuk waktu sedang tampil.
-    if (shownStage !== "idle") return;
-    await update.downloadAndInstall();
-    await T.process?.relaunch?.();
+    const isNew = pendingUpdate?.version !== update.version;
+    pendingUpdate = update;
+    if (!isNew) return;
+    await T.core.invoke("set_update_available", { version: update.version });
+    notify("Pembaruan tersedia", `Island Sholat v${update.version} siap dipasang. Klik ikon bulan sabit di tray, lalu pilih "Pasang pembaruan".`);
   } catch (e) {
     console.warn("Cek pembaruan gagal", e);
+  }
+}
+
+async function installUpdate() {
+  if (!pendingUpdate || installing) return;
+  installing = true;
+  try {
+    stopAzan();
+    await pendingUpdate.downloadAndInstall();
+    await T.process?.relaunch?.();
+  } catch (e) {
+    installing = false;
+    console.warn("Pembaruan gagal dipasang", e);
+    notify("Pembaruan gagal", "Coba lagi nanti dari menu tray. Island tetap berjalan dengan versi sekarang.");
   }
 }
 
@@ -375,6 +395,7 @@ async function start() {
 
   if (T?.event) {
     await T.event.listen("island:peek", () => { collapsedKey = null; peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
+    await T.event.listen("update:install", () => installUpdate());
     await T.event.listen("island:snooze", (e) => { snoozeUntil = Date.now() + (Number(e.payload) || 60) * 60000; tick(); });
     await T.event.listen("settings:changed", (e) => applySettings({ ...loadSettings(), ...(e.payload || {}) }));
     await T.event.listen("schedule:refresh", async () => {

@@ -35,7 +35,7 @@ Setiap push ke `main` otomatis menjadi rilis baru. Nomor versinya `major.minor` 
 
 ### Pembaruan otomatis
 
-Mulai v0.2, aplikasi mengecek `latest.json` di Releases satu menit setelah mulai dan setiap 6 jam. Kalau ada versi baru, aplikasi mengunduh, memasang, lalu membuka dirinya lagi, tapi hanya saat island sedang diam (tidak saat pengingat atau masuk waktu). Setiap update ditandatangani dengan kunci di Secret `TAURI_SIGNING_PRIVATE_KEY`. Kunci publiknya ada di `tauri.conf.json`. Simpan salinan kunci rahasia di tempat aman: tanpa kunci itu, update berikutnya tidak bisa ditandatangani dan aplikasi yang terpasang akan menolaknya.
+Mulai v0.2, aplikasi mengecek `latest.json` di Releases satu menit setelah mulai dan setiap 6 jam. Kalau ada versi baru, muncul notifikasi, ikon tray mendapat titik merah, dan menu tray mendapat pilihan **Pasang pembaruan vX**. Pembaruan baru dipasang saat pilihan itu diklik, lalu aplikasi membuka dirinya lagi. Setiap update ditandatangani dengan kunci di Secret `TAURI_SIGNING_PRIVATE_KEY`. Kunci publiknya ada di `tauri.conf.json`. Simpan salinan kunci rahasia di tempat aman: tanpa kunci itu, update berikutnya tidak bisa ditandatangani dan aplikasi yang terpasang akan menolaknya.
 
 ## Cara pakai
 

@@ -251,6 +251,7 @@ $("perbarui").addEventListener("click", async (e) => {
   }
 });
 
+T?.app?.getVersion?.().then((v) => { $("versi").textContent = v; }).catch(() => {});
 renderLocation();
 bindRadios("lead", "leadMinutes", Number);
 bindRadios("position", "position");
