@@ -4,7 +4,8 @@
   "description": "Izin untuk jendela island dan pengaturan",
   "windows": [
     "island",
-    "settings"
+    "settings",
+    "tasks"
   ],
   "permissions": [
     "core:default",
@@ -14,6 +15,7 @@
     "core:window:allow-show",
     "core:window:allow-hide",
     "core:window:allow-set-size",
+    "core:window:allow-set-focus",
     "notification:default",
     "autostart:allow-enable",
     "autostart:allow-disable",

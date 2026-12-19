@@ -11,7 +11,8 @@ body { width: 100vw; height: 100vh; color: var(--text); }
 .island[data-stage="near"], .island[data-stage="peek"] { width: 480px; height: 150px; border-radius: 34px; }
 .island[data-stage="time"] { width: 480px; height: 168px; border-radius: 34px; }
 .island[data-stage="peekfull"] { width: 480px; height: 306px; border-radius: 34px; }
-.island[data-stage="near"], .island[data-stage="peek"], .island[data-stage="peekfull"], .island[data-stage="time"] { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
+.island[data-stage="peektask"] { width: 480px; border-radius: 34px; } /* tinggi diatur dari island.js */
+.island[data-stage="near"], .island[data-stage="peek"], .island[data-stage="peekfull"], .island[data-stage="peektask"], .island[data-stage="time"] { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
 .island.hidden { opacity: 0; }
 
 /* Idle: pil kecil, bisa diklik untuk membuka island */
@@ -58,6 +59,38 @@ body { width: 100vw; height: 100vh; color: var(--text); }
 .more::after { content: ""; position: absolute; inset: -6px -4px; } /* area klik 44 px */
 .more:hover { background: #26302E; }
 .more:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+
+.btns { display: flex; gap: 6px; margin-top: 6px; }
+.btns .more, .tacts .more { margin-top: 0; padding: 0 10px 0 12px; gap: 5px; }
+.more.on { background: #2A2416; box-shadow: inset 0 0 0 1px var(--gold); color: var(--cream); }
+.more.gold { color: var(--cream); }
+.near .remind { margin-top: 4px; font-size: 12px; line-height: 1.35; color: var(--cream); }
+
+/* Task blok yang sedang berjalan */
+.tasks { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 8px; animation: up .4s .15s cubic-bezier(.2,.8,.2,1) both; }
+.thead { height: 16px; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 0 8px; font-size: 12px; line-height: 16px; }
+.thead .blk { color: var(--gold); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.thead .until { color: var(--muted); font-weight: 400; }
+.tlink {
+  position: relative; flex-shrink: 0; padding: 0; border: 0; background: none; cursor: pointer;
+  color: var(--soft); font: 500 12px "Schibsted Grotesk", system-ui, sans-serif; text-decoration: underline; text-underline-offset: 2px;
+}
+.tlink::after { content: ""; position: absolute; inset: -14px -8px; } /* area klik 44 px */
+.tlink:hover { color: var(--text); }
+.tlink:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; border-radius: 4px; }
+.tlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A4544 transparent; }
+.trow { height: 34px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
+.trow:hover { background: #161D1D; }
+.trow input { margin: 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--gold); cursor: pointer; }
+.trow input:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
+.trow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow.done span { color: #8A9692; text-decoration: line-through; }
+.tempty { margin: 0; height: 34px; padding: 0 8px; display: flex; align-items: center; font-size: 13px; color: var(--muted); }
+.tadd { height: 34px; padding: 0 8px; border-radius: 10px; background: #161D1D; display: flex; align-items: center; gap: 10px; color: var(--muted); }
+.tadd:focus-within { box-shadow: inset 0 0 0 1.5px var(--gold); }
+.tadd input { flex: 1; min-width: 0; height: 100%; border: 0; background: transparent; color: var(--text); font: 400 13px "Schibsted Grotesk", system-ui, sans-serif; outline: none; user-select: text; }
+.tadd input::placeholder { color: #8C9894; }
+.tacts { display: flex; gap: 6px; padding: 0 8px; }
 
 /* Jadwal lengkap hari ini */
 .schedule { padding: 0 14px 14px; display: flex; flex-direction: column; gap: 10px; animation: up .4s .15s cubic-bezier(.2,.8,.2,1) both; }

@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { computeState } from "../src/js/schedule.js";
+import {
+  blockName, currentBlock, nextBlock, tasksIn, progress, overdue, addTask, setDone,
+  moveTasks, removeTask, prune, leftovers, cleanText,
+} from "../src/js/tasks.js";
+
+const days = {
+  "2026-12-18": { subuh: "04:08", dzuhur: "11:50", ashar: "15:17", maghrib: "18:06", isya: "19:22" },
+  "2026-12-19": { subuh: "04:08", dzuhur: "11:50", ashar: "15:14", maghrib: "18:06", isya: "19:21" },
+  "2026-12-20": { subuh: "04:09", dzuhur: "11:51", ashar: "15:15", maghrib: "18:07", isya: "19:22" },
+};
+const d = (h, m, day = 19) => new Date(2026, 11, day, h, m, 0);
+
+function sample() {
+  let t = [];
+  t = addTask(t, { text: "Lanjutin Project KP", date: "2026-12-19", block: "dzuhur" }, 1, "a");
+  t = addTask(t, { text: "update web Garuda Junior", date: "2026-12-19", block: "dzuhur" }, 2, "b");
+  t = addTask(t, { text: "SERVICE MOTOR", date: "2026-12-19", block: "ashar" }, 3, "c");
+  t = addTask(t, { text: "update CV", date: "2026-12-18", block: "isya" }, 4, "d");
+  return t;
+}
+
+test("nama blok", () => {
+  assert.equal(blockName("dzuhur"), "Setelah Dzuhur");
+  assert.equal(blockName("any"), "Kapan saja");
+});
+
+test("blok berjalan setelah Dzuhur", () => {
+  const st = computeState(days, d(13, 2));
+  assert.deepEqual({ ...currentBlock(st), end: currentBlock(st).end.prayer }, { date: "2026-12-19", block: "dzuhur", end: "ashar" });
+  assert.deepEqual(nextBlock(st), { date: "2026-12-19", block: "ashar" });
+});
+
+test("lewat tengah malam masih blok Isya kemarin", () => {
+  const st = computeState(days, d(1, 30, 20));
+  assert.equal(currentBlock(st).block, "isya");
+  assert.equal(currentBlock(st).date, "2026-12-19");
+  assert.deepEqual(nextBlock(st), { date: "2026-12-20", block: "subuh" });
+});
+
+test("task per blok dan progres", () => {
+  let t = sample();
+  t = setDone(t, "b", true, 10);
+  const list = tasksIn(t, "2026-12-19", "dzuhur");
+  assert.deepEqual(list.map((x) => x.id), ["a", "b"]);
+  assert.deepEqual(progress(list), { done: 1, total: 2 });
+});
+
+test("teks kosong atau blok salah tidak ditambahkan", () => {
+  assert.equal(addTask([], { text: "   ", date: "2026-12-19", block: "dzuhur" }).length, 0);
+  assert.equal(addTask([], { text: "x", date: "2026-12-19", block: "dhuha" }).length, 0);
+  assert.equal(cleanText("  a \n  b "), "a b");
+});
+
+test("pengingat hanya saat near dan hanya yang belum selesai", () => {
+  let t = setDone(sample(), "b", true, 10);
+  assert.deepEqual(leftovers(t, computeState(days, d(13, 2))), []);
+  const near = computeState(days, d(15, 8));
+  assert.equal(near.stage, "near");
+  assert.deepEqual(leftovers(t, near).map((x) => x.id), ["a"]);
+});
+
+test("pindah ke blok berikutnya", () => {
+  const near = computeState(days, d(15, 8));
+  let t = moveTasks(sample(), ["a"], nextBlock(near), 20);
+  assert.deepEqual(tasksIn(t, "2026-12-19", "ashar").map((x) => x.id), ["a", "c"]);
+  assert.equal(t.find((x) => x.id === "a").updatedAt, 20);
+});
+
+test("hapus dan task tertunda", () => {
+  let t = removeTask(sample(), "c", 30);
+  assert.equal(tasksIn(t, "2026-12-19", "ashar").length, 0);
+  assert.deepEqual(overdue(t, "2026-12-19").map((x) => x.id), ["d"]);
+  t = setDone(t, "d", true, 31);
+  assert.deepEqual(overdue(t, "2026-12-19"), []);
+});
+
+test("prune membuang yang terhapus dan selesai lama", () => {
+  let t = addTask([], { text: "lama", date: "2026-10-01", block: "any" }, 1, "old");
+  t = setDone(t, "old", true, 2);
+  t = addTask(t, { text: "lama belum", date: "2026-10-01", block: "any" }, 3, "keep");
+  t = removeTask(addTask(t, { text: "hapus", date: "2026-12-19", block: "any" }, 4, "del"), "del", 5);
+  assert.deepEqual(prune(t, d(12, 0)).map((x) => x.id), ["keep"]);
+});

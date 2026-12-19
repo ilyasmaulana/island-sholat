@@ -1,6 +1,8 @@
 import { computeState, formatLeft, pillInfo, ymd, PRAYERS } from "./schedule.js";
 import { loadSettings, saveSettings, loadDays, detectLocation } from "./store.js";
 import { SCENES } from "./scenes.js";
+import { blockName, prayerName, currentBlock, nextBlock, tasksIn, progress, leftovers, addTask, setDone, moveTasks } from "./tasks.js";
+import { loadTasks, saveTasks } from "./taskstore.js";
 
 const T = window.__TAURI__;
 const win = T?.window?.getCurrentWindow?.();
@@ -9,8 +11,10 @@ const announceEl = document.getElementById("announce");
 
 const PEEK_MS = 8000;
 const HHMM = /^\d{2}:\d{2}$/;
-const BIG = { near: [520, 172], peek: [520, 172], peekfull: [520, 328], time: [520, 190] };
-const FULL_MS = 2 * 60 * 1000;   // jadwal lengkap tetap terbuka 2 menit
+// Tinggi island per keadaan; "near" dan "peektask" dihitung dari jumlah task (lihat heightFor).
+const HEIGHT = { near: 150, peek: 150, peekfull: 306, time: 168 };
+const DYNAMIC = new Set(["near", "peektask"]);
+const FULL_MS = 2 * 60 * 1000;   // jadwal lengkap atau daftar task tetap terbuka 2 menit
 const MORPH_MS = 650;
 
 let settings = loadSettings();
@@ -19,7 +23,11 @@ let loadedFor = null;          // "id|YYYY-MM-DD" yang jadwalnya sudah dimuat
 let dismissedKey = null;       // waktu sholat yang sudah ditutup dengan "Oke"
 let collapsedKey = null;       // pengingat yang sudah dikecilkan
 let peekUntil = 0;
-let expanded = false;          // "Lihat semua jadwal" sedang terbuka
+let panel = null;              // panel yang terbuka saat diintip: "schedule" | "tasks" | null
+let tasks = loadTasks();
+let taskRev = 0;               // naik setiap task berubah, supaya island digambar ulang
+let keptKey = null;            // pengingat task yang sudah dijawab "Biarkan"
+let refocus = null;            // id elemen yang difokuskan lagi sesudah digambar ulang
 let snoozeUntil = 0;
 let shownStage = null;
 let shownKey = null;
@@ -61,11 +69,14 @@ async function placeWindow([w, h] = winSize) {
   }
 }
 
+/** Ukuran jendela untuk island setinggi h (ruang untuk bayangan di bawahnya). */
+const bigSize = (h) => [520, h + 22];
+
 /** Besarkan jendela dulu sebelum island membesar; kecilkan sesudah animasi selesai. */
-async function fitWindow(stage) {
+async function fitWindow(stage, h) {
   clearTimeout(resizeTimer);
   let target;
-  if (BIG[stage]) target = BIG[stage];
+  if (h) target = bigSize(h);
   else target = [Math.max(80, Math.ceil(el.getBoundingClientRect().width) + 16), 42];
   // Membesar: jendela dulu, baru island. Mengecil: island dulu, jendela menyusul.
   const shrinking = target[0] < winSize[0] || target[1] < winSize[1];
@@ -178,12 +189,144 @@ function scheduleHtml(state, now) {
   </div>`;
 }
 
-function renderNear(state, isPeek, now = new Date()) {
+// ---------- Task per waktu sholat ----------
+
+const ROW_H = 34;
+const listHeight = (n, max) => (n === 0 ? ROW_H : Math.min(n, max) * ROW_H + (Math.min(n, max) - 1) * 2);
+
+/** Task blok yang sedang berjalan (untuk tombol "Task" dan panelnya). */
+function blockTasks(state) {
+  const cur = currentBlock(state);
+  return cur ? { cur, list: tasksIn(tasks, cur.date, cur.block) } : null;
+}
+
+/** Task yang tertinggal di blok yang hampir habis, kecuali sudah dijawab "Biarkan". */
+function shownLeftovers(state) {
+  return state.eventKey && state.eventKey === keptKey ? [] : leftovers(tasks, state);
+}
+
+/** Tinggi island; untuk "near" dan "peektask" bergantung pada jumlah task. */
+function heightFor(stage, state) {
+  if (stage === "near") {
+    const n = shownLeftovers(state).length;
+    return n ? 150 + listHeight(n, 3) + 8 + 32 + 14 : 150;
+  }
+  if (stage === "peektask") {
+    const n = blockTasks(state)?.list.length || 0;
+    return 150 + 16 + 8 + listHeight(n, 5) + 8 + 34 + 14;
+  }
+  return HEIGHT[stage] || 0;
+}
+
+function changeTasks(next) {
+  tasks = saveTasks(next);
+  taskRev++;
+}
+
+const taskRow = (t) => `<li><label class="trow${t.done ? " done" : ""}">
+    <input type="checkbox" id="tk-${esc(t.id)}" data-id="${esc(t.id)}"${t.done ? " checked" : ""}><span>${esc(t.text)}</span>
+  </label></li>`;
+
+function tasksPanelHtml(state) {
+  const bt = blockTasks(state);
+  if (!bt) return "";
+  const { cur, list } = bt;
+  const until = cur.end ? `sampai ${prayerName(cur.end.prayer)} ${safeTime(cur.end.time)}` : "";
+  const rows = list.length
+    ? `<ul class="tlist" style="max-height:${listHeight(5, 5)}px" aria-label="Task ${esc(blockName(cur.block))}">${list.map(taskRow).join("")}</ul>`
+    : `<p class="tempty">Belum ada task di blok ini</p>`;
+  return `<div class="tasks">
+    <div class="thead"><span class="blk">${esc(blockName(cur.block))}<span class="until">${until ? ` · ${esc(until)}` : ""}</span></span>
+      <button class="tlink" id="all-tasks" type="button">Semua task</button></div>
+    ${rows}
+    <form class="tadd" id="tadd">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+      <input id="tadd-input" type="text" maxlength="200" autocomplete="off" aria-label="Tambah task ke ${esc(blockName(cur.block))}" placeholder="Tambah ke ${esc(blockName(cur.block))}">
+    </form>
+  </div>`;
+}
+
+function leftoverPanelHtml(state, list) {
+  const nb = nextBlock(state);
+  return `<div class="tasks">
+    <ul class="tlist" style="max-height:${listHeight(3, 3)}px" aria-label="Task yang belum selesai">${list.map(taskRow).join("")}</ul>
+    <div class="tacts">
+      <button class="more gold" id="t-move" type="button">Pindah ke ${esc(blockName(nb.block))}</button>
+      <button class="more" id="t-keep" type="button">Biarkan</button>
+    </div>
+  </div>`;
+}
+
+function bindTasks(state) {
+  el.querySelectorAll(".trow input[data-id]").forEach((box) => {
+    box.addEventListener("change", () => {
+      changeTasks(setDone(tasks, box.dataset.id, box.checked));
+      refocus = box.id;
+      if (panel) peekUntil = Math.max(peekUntil, Date.now() + FULL_MS);
+      tick();
+    });
+  });
+  document.getElementById("all-tasks")?.addEventListener("click", () => {
+    T?.core?.invoke("show_tasks").catch((e) => console.warn("Jendela task gagal dibuka", e));
+  });
+  const input = document.getElementById("tadd-input");
+  if (input) {
+    // Jendela island tidak mengambil fokus saat muncul; minta fokus saat mau mengetik.
+    input.addEventListener("pointerdown", () => win?.setFocus?.().catch(() => {}));
+    input.addEventListener("input", () => { peekUntil = Math.max(peekUntil, Date.now() + FULL_MS); });
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { panel = null; peekUntil = Date.now() + PEEK_MS; tick(); }
+    });
+    document.getElementById("tadd").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const cur = currentBlock(state);
+      if (!cur || !input.value.trim()) return;
+      changeTasks(addTask(tasks, { text: input.value, date: cur.date, block: cur.block }));
+      input.value = "";
+      refocus = "tadd-input";
+      peekUntil = Date.now() + FULL_MS;
+      tick();
+    });
+  }
+  document.getElementById("t-move")?.addEventListener("click", () => {
+    const nb = nextBlock(state);
+    const ids = shownLeftovers(state).map((t) => t.id);
+    if (nb && ids.length) changeTasks(moveTasks(tasks, ids, nb));
+    announce(`Task dipindah ke ${blockName(nb.block)}`);
+    tick();
+  });
+  document.getElementById("t-keep")?.addEventListener("click", () => {
+    keptKey = state.eventKey;
+    taskRev++;
+    tick();
+  });
+}
+
+function renderNear(state, stage, now = new Date()) {
   el.style.width = "";
+  const isPeek = stage !== "near";
   const p = state.next.prayer;
-  const extra = isPeek
-    ? `<button class="more" id="more" aria-expanded="${expanded}">${expanded ? "Sembunyikan jadwal" : "Lihat semua jadwal"}${CHEV(expanded)}</button>`
-    : `<span class="place">${place(settings.kabkotaName)}</span>`;
+  const left = isPeek ? [] : shownLeftovers(state);
+  let extra;
+  if (isPeek) {
+    const bt = blockTasks(state);
+    const pr = bt ? progress(bt.list) : null;
+    const tLabel = pr && pr.total ? `Task ${pr.done}/${pr.total}` : "Task";
+    const sOpen = panel === "schedule";
+    const tOpen = panel === "tasks";
+    extra = `<div class="btns">
+      <button class="more${sOpen ? " on" : ""}" id="more" type="button" aria-expanded="${sOpen}">Jadwal${CHEV(sOpen)}</button>
+      ${bt ? `<button class="more${tOpen ? " on" : ""}" id="tbtn" type="button" aria-expanded="${tOpen}">${tLabel}${CHEV(tOpen)}</button>` : ""}
+    </div>`;
+  } else if (left.length) {
+    const cur = currentBlock(state);
+    extra = `<span class="remind">${left.length} task ${esc(blockName(cur.block))}<br>belum selesai</span>`;
+  } else {
+    extra = `<span class="place">${place(settings.kabkotaName)}</span>`;
+  }
+  const below = stage === "peekfull" ? scheduleHtml(state, now)
+    : stage === "peektask" ? tasksPanelHtml(state)
+    : left.length ? leftoverPanelHtml(state, left) : "";
   el.innerHTML = `<div class="near fade">
     <div class="info">
       <span class="label">Menuju ${label(p)} · ${safeTime(state.next.time)}</span>
@@ -194,20 +337,24 @@ function renderNear(state, isPeek, now = new Date()) {
     <button class="collapse" id="collapse" aria-label="Kecilkan island"><span>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"></path></svg>
     </span></button>
-  </div>${isPeek && expanded ? scheduleHtml(state, now) : ""}`;
+  </div>${below}`;
   document.getElementById("collapse").addEventListener("click", () => {
     // Kecilkan selalu menang: tutup "intip", dan kalau sedang di rentang pengingat,
     // jangan buka otomatis lagi sampai masuk waktu.
     peekUntil = 0;
-    expanded = false;
+    panel = null;
     if (state.stage === "near") collapsedKey = state.eventKey;
     tick();
   });
-  document.getElementById("more")?.addEventListener("click", () => {
-    expanded = !expanded;
-    peekUntil = Date.now() + (expanded ? FULL_MS : PEEK_MS);
+  const toggle = (name) => {
+    panel = panel === name ? null : name;
+    peekUntil = Date.now() + (panel ? FULL_MS : PEEK_MS);
+    refocus = name === "tasks" ? "tbtn" : "more";
     tick();
-  });
+  };
+  document.getElementById("more")?.addEventListener("click", () => toggle("schedule"));
+  document.getElementById("tbtn")?.addEventListener("click", () => toggle("tasks"));
+  bindTasks(state);
 }
 
 function renderTime(state) {
@@ -263,11 +410,14 @@ async function step() {
   const state = computeState(days, now, { leadMinutes: settings.leadMinutes, dismissedKey });
   let stage = state.stage;
 
-  if (now >= peekUntil) expanded = false;
+  // Selama masih ada ketikan di kolom tambah task, island jangan ditutup.
+  const typing = document.activeElement?.id === "tadd-input" && document.activeElement.value.trim();
+  if (typing) peekUntil = Math.max(peekUntil, now.getTime() + PEEK_MS);
+  if (now >= peekUntil) panel = null;
   if (stage === "time") {
     snoozeUntil = 0; // masuk waktu selalu tampil, walau disembunyikan atau dikecilkan
   } else if (now < peekUntil && state.next) {
-    stage = expanded ? "peekfull" : "peek";
+    stage = panel === "schedule" ? "peekfull" : panel === "tasks" ? "peektask" : "peek";
   } else if (stage === "near" && state.eventKey === collapsedKey) {
     stage = "idle";
   }
@@ -281,25 +431,36 @@ async function step() {
   const info = pillInfo(state, now, settings.leadMinutes);
   const key = stage === "idle"
     ? `idle|${info.mode}|${info.prayer}`
-    : `${stage}|${state.eventKey || state.next?.prayer || ""}|${state.next?.date || ""}`;
+    : `${stage}|${state.eventKey || state.next?.prayer || ""}|${state.next?.date || ""}|${state.current?.prayer || ""}|${taskRev}`;
 
   if (key !== shownKey) {
-    const grow = BIG[stage] && !BIG[shownStage];
-    if (grow) await fitWindow(stage);
+    const h = heightFor(stage, state);
+    const grow = h > 0 && (bigSize(h)[1] > winSize[1] || bigSize(h)[0] > winSize[0]);
+    if (grow) await fitWindow(stage, h);
     shownKey = key;
+    // Digambar ulang saat task berubah: jaga fokus dan ketikan yang belum dikirim.
+    const active = el.contains(document.activeElement) ? document.activeElement : null;
+    const keepId = refocus || active?.id || null;
+    const draft = document.getElementById("tadd-input")?.value || "";
+    refocus = null;
     el.dataset.stage = stage === "nodata" ? "idle" : stage;
     if (stage === "time") renderTime(state);
-    else if (stage === "near" || stage === "peek" || stage === "peekfull") renderNear(state, stage !== "near", now);
+    else if (stage === "near" || stage === "peek" || stage === "peekfull" || stage === "peektask") renderNear(state, stage, now);
     else if (stage === "nodata") renderNoData();
     else renderIdle(state, info);
-    if (!grow) fitWindow(stage);
+    el.style.height = DYNAMIC.has(stage) ? `${h}px` : "";
+    const addInput = document.getElementById("tadd-input");
+    if (addInput && draft && active?.id === "tadd-input") addInput.value = draft;
+    if (keepId) document.getElementById(keepId)?.focus();
+    if (!grow) fitWindow(stage, h);
 
     if (stage !== shownStage) {
       const prev = shownStage;
       shownStage = stage;
       if (stage === "near") {
         const p = state.next.prayer;
-        announce(`${label(p)} ${settings.leadMinutes} menit lagi, pukul ${safeTime(state.next.time)}`);
+        const n = shownLeftovers(state).length;
+        announce(`${label(p)} ${settings.leadMinutes} menit lagi, pukul ${safeTime(state.next.time)}${n ? `. ${n} task ${blockName(currentBlock(state).block)} belum selesai` : ""}`);
         if (!notified.has(`near:${state.eventKey}`)) {
           notified.add(`near:${state.eventKey}`);
           notify(`${label(p)} ${settings.leadMinutes} menit lagi`, `Masuk pukul ${safeTime(state.next.time)} · ${titleCase(settings.kabkotaName)}`);
@@ -314,11 +475,15 @@ async function step() {
         }
       } else if (stage === "peekfull") {
         announce("Jadwal sholat hari ini ditampilkan");
-      } else if (stage === "peek" && prev !== "peekfull") {
+      } else if (stage === "peektask") {
+        const bt = blockTasks(state);
+        const pr = bt ? progress(bt.list) : { done: 0, total: 0 };
+        announce(`Task ${bt ? blockName(bt.cur.block) : ""}: ${pr.total ? `${pr.done} dari ${pr.total} selesai` : "belum ada"}`);
+      } else if (stage === "peek" && prev !== "peekfull" && prev !== "peektask") {
         announce(`Berikutnya ${label(state.next.prayer)} pukul ${safeTime(state.next.time)}, ${formatLeft(state.msLeft)} lagi`);
       }
     }
-  } else if (stage === "near" || stage === "peek" || stage === "peekfull") {
+  } else if (stage === "near" || stage === "peek" || stage === "peekfull" || stage === "peektask") {
     const c = document.getElementById("count");
     if (c) c.innerHTML = digits(formatLeft(state.msLeft));
   } else if (stage === "idle") {
@@ -433,6 +598,7 @@ async function start() {
   if (T?.event) {
     await T.event.listen("island:peek", () => { collapsedKey = null; peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
     await T.event.listen("update:install", () => installUpdate());
+    await T.event.listen("tasks:changed", () => { tasks = loadTasks(); taskRev++; tick(); });
     await T.event.listen("island:snooze", (e) => { snoozeUntil = Date.now() + (Number(e.payload) || 60) * 60000; tick(); });
     await T.event.listen("settings:changed", (e) => applySettings({ ...loadSettings(), ...(e.payload || {}) }));
     await T.event.listen("schedule:refresh", async () => {

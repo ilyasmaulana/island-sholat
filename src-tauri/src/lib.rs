@@ -13,6 +13,21 @@ fn show_settings(app: &AppHandle) {
     }
 }
 
+/// Membuka jendela task dan membawanya ke depan.
+fn open_tasks(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("tasks") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
+/// Dipanggil island lewat tombol "Semua task".
+#[tauri::command]
+fn show_tasks(app: AppHandle) {
+    open_tasks(&app);
+}
+
 /// Menu tray. Bila ada pembaruan, pilihan "Pasang pembaruan" muncul paling atas.
 fn build_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::new(app)?;
@@ -22,6 +37,7 @@ fn build_menu(app: &AppHandle, update: Option<&str>) -> tauri::Result<Menu<tauri
         menu.append(&PredefinedMenuItem::separator(app)?)?;
     }
     menu.append(&MenuItem::with_id(app, "today", "Tampilkan jadwal hari ini", true, None::<&str>)?)?;
+    menu.append(&MenuItem::with_id(app, "tasks", "Task hari ini…", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "snooze", "Sembunyikan island 1 jam", true, None::<&str>)?)?;
     menu.append(&MenuItem::with_id(app, "settings", "Pengaturan…", true, None::<&str>)?)?;
     menu.append(&PredefinedMenuItem::separator(app)?)?;
@@ -46,6 +62,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                 let _ = app.emit_to("island", "island:snooze", 60u32);
             }
             "settings" => show_settings(app),
+            "tasks" => open_tasks(app),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -110,13 +127,13 @@ pub fn run() {
     }
 
     builder
-        .invoke_handler(tauri::generate_handler![set_update_available])
+        .invoke_handler(tauri::generate_handler![set_update_available, show_tasks])
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
         .on_window_event(|window, event| {
-            // Menutup pengaturan hanya menyembunyikannya; aplikasi tetap jalan di tray.
+            // Menutup pengaturan atau task hanya menyembunyikannya; aplikasi tetap jalan di tray.
             if let WindowEvent::CloseRequested { api, .. } = event {
-                if window.label() == "settings" {
+                if window.label() == "settings" || window.label() == "tasks" {
                     api.prevent_close();
                     let _ = window.hide();
                 }

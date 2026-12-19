@@ -42,6 +42,7 @@ Mulai v0.2, aplikasi mengecek `latest.json` di Releases satu menit setelah mulai
 - Island muncul otomatis di tengah atas layar, dan ikut jalan saat laptop menyala (bisa dimatikan di Pengaturan).
 - **Ctrl + Alt + S** menampilkan jadwal berikutnya selama 8 detik dari aplikasi mana pun.
 - Klik ikon di system tray untuk: tampilkan jadwal, sembunyikan island 1 jam, pengaturan, keluar.
+- **Task per waktu sholat.** Task tidak diberi jam, tapi ditempel ke blok di antara dua waktu sholat ("Setelah Dzuhur" = sejak Dzuhur sampai Ashar), ditambah blok "Kapan saja". Buka island dari pil lalu klik **Task** untuk melihat, mencentang, dan menambah task blok yang sedang berjalan. Menjelang waktu berikutnya, task yang belum selesai ikut ditampilkan dengan pilihan **Pindah** ke blok berikutnya atau **Biarkan**. Semua blok hari ini dan besok ada di jendela **Task hari ini…** dari menu tray. Untuk sekarang task hanya tersimpan di laptop ini; sinkron dengan HP menyusul.
 - Saat island diam atau sedang countdown, klik **tembus** ke aplikasi di bawahnya. Island hanya bisa diklik saat masuk waktu (tombol Oke dan Matikan azan).
 
 ## Suara azan
@@ -52,9 +53,13 @@ File azan **tidak disertakan**. Taruh file milikmu sendiri di `src/audio/azan.mp
 
 ```
 src/
-  island.html, settings.html   dua jendela aplikasi
+  island.html, settings.html   jendela island dan pengaturan
+  tasks.html                   jendela "Task hari ini"
   js/schedule.js               logika jadwal dan keadaan island (murni, diuji)
   js/store.js                  pengaturan, cache, panggilan API myQuran
+  js/tasks.js                  logika task per blok waktu sholat (murni, diuji)
+  js/taskstore.js              penyimpanan task di localStorage
+  js/taskswin.js               jendela "Task hari ini"
   js/island.js                 jendela island: tampilan, animasi, notifikasi, azan
   js/settings.js               jendela pengaturan
   js/scenes.js                 ilustrasi langit tiap waktu (SVG)
@@ -63,7 +68,7 @@ src-tauri/
   src/lib.rs                   tray, pintasan global, autostart, satu instance
   tauri.conf.json              konfigurasi jendela (transparan, tanpa bingkai, selalu di atas)
   capabilities/default.json    izin yang boleh dipakai frontend
-tests/schedule.test.mjs        uji logika jadwal
+tests/*.test.mjs               uji logika jadwal dan task
 ```
 
 ## Cara kerja jadwal

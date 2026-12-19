@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Task hari ini · Island Sholat</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/tasks.css">
+</head>
+<body>
+  <header>
+    <div class="titles">
+      <h1>Task</h1>
+      <span class="hint" id="tanggal"></span>
+    </div>
+    <fieldset class="seg two">
+      <legend class="sr-only">Hari</legend>
+      <label><input type="radio" name="hari" value="0" checked><span>Hari ini</span></label>
+      <label><input type="radio" name="hari" value="1"><span>Besok</span></label>
+    </fieldset>
+  </header>
+  <main id="isi"></main>
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+  <script type="module" src="js/taskswin.js"></script>
+</body>
+</html>
