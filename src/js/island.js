@@ -347,7 +347,7 @@ function changeTasks(next) {
   taskRev++;
 }
 
-const taskRow = (t) => `<li><label class="trow${t.done ? " done" : ""}">
+const taskRow = (t) => `<li><label class="trow p${t.priority || 0}${t.done ? " done" : ""}">
     <input type="checkbox" id="tk-${esc(t.id)}" data-id="${esc(t.id)}"${t.done ? " checked" : ""}><span>${esc(t.text)}</span>
   </label></li>`;
 

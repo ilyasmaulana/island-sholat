@@ -3,17 +3,31 @@
 
 const iso = (ms) => new Date(ms || 0).toISOString();
 const ms = (s) => (s ? Date.parse(s) : 0);
+const prio = (p) => { const n = Math.round(Number(p)); return n >= 0 && n <= 3 ? n : 0; };
+
+/**
+ * Kolom yang belum ada di database (mis. "priority" sebelum SQL terbaru dijalankan).
+ * Dipakai untuk tetap menyinkronkan sisanya dan memberi tahu pengguna.
+ */
+export function missingColumn(error) {
+  const m = String(error?.message || "");
+  const hit = m.match(/could not find the '([a-z_]+)' column/i) || m.match(/column "?([a-z_]+)"? of relation .* does not exist/i);
+  return hit ? hit[1] : null;
+}
+
+/** Baris tanpa kolom tertentu. */
+export const withoutColumn = (rows, col) => rows.map((r) => { const { [col]: _drop, ...rest } = r; return rest; });
 
 export function taskToRow(t) {
   return {
-    id: t.id, text: t.text, date: t.date, block: t.block, done: !!t.done, deleted: !!t.deleted,
+    id: t.id, text: t.text, date: t.date, block: t.block, priority: prio(t.priority), done: !!t.done, deleted: !!t.deleted,
     created_at: iso(t.createdAt), updated_at: iso(t.updatedAt),
   };
 }
 
 export function rowToTask(r) {
   return {
-    id: r.id, text: r.text, date: r.date, block: r.block, done: !!r.done, deleted: !!r.deleted,
+    id: r.id, text: r.text, date: r.date, block: r.block, priority: prio(r.priority), done: !!r.done, deleted: !!r.deleted,
     createdAt: ms(r.created_at), updatedAt: ms(r.updated_at),
   };
 }

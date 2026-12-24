@@ -11,6 +11,15 @@ const NAMES = { subuh: "Subuh", dzuhur: "Dzuhur", ashar: "Ashar", maghrib: "Magh
 
 export const MAX_TEXT = 200;
 
+/** Prioritas: 3 tinggi, 2 sedang, 1 rendah, 0 tanpa prioritas. */
+export const PRIORITIES = [3, 2, 1, 0];
+const PNAMES = { 3: "Tinggi", 2: "Sedang", 1: "Rendah", 0: "Tanpa prioritas" };
+export const priorityName = (p) => PNAMES[cleanPriority(p)];
+export function cleanPriority(p) {
+  const n = Math.round(Number(p));
+  return n >= 0 && n <= 3 ? n : 0;
+}
+
 export function blockName(block) {
   return block === "any" ? "Kapan saja" : `Setelah ${NAMES[block] ?? block}`;
 }
@@ -38,9 +47,36 @@ export function nextBlock(state) {
 const alive = (t) => t && !t.deleted;
 const byCreated = (a, b) => (a.createdAt || 0) - (b.createdAt || 0);
 
-/** Task di satu blok pada satu tanggal, urut sesuai waktu dibuat. */
+/** Urutan kerja: yang belum selesai dulu, lalu prioritas tertinggi, lalu yang dibuat lebih dulu. */
+export function byWork(a, b) {
+  return (!!a.done - !!b.done) || (cleanPriority(b.priority) - cleanPriority(a.priority)) || byCreated(a, b);
+}
+
+/** Task di satu blok pada satu tanggal, dalam urutan kerja. */
 export function tasksIn(tasks, date, block) {
-  return tasks.filter((t) => alive(t) && t.date === date && t.block === block).sort(byCreated);
+  return tasks.filter((t) => alive(t) && t.date === date && t.block === block).sort(byWork);
+}
+
+/**
+ * Task yang sebaiknya dikerjakan dulu: prioritas tertinggi yang belum selesai dari blok sekarang,
+ * task tertinggal, dan "Kapan saja" hari ini. Bila sama, blok sekarang didahulukan.
+ * Hanya task berprioritas yang diusulkan, supaya saran ini tidak asal pilih.
+ */
+export function nextUp(tasks, state, today) {
+  const cur = currentBlock(state);
+  const groups = [
+    cur ? tasksIn(tasks, cur.date, cur.block) : [],
+    overdue(tasks, today),
+    tasksIn(tasks, today, "any"),
+  ];
+  let best = null;
+  for (const list of groups) {
+    for (const t of list) {
+      if (t.done || !cleanPriority(t.priority)) continue;
+      if (!best || cleanPriority(t.priority) > cleanPriority(best.priority)) best = t;
+    }
+  }
+  return best;
 }
 
 export function progress(list) {
@@ -61,10 +97,10 @@ export function newId(now = Date.now()) {
 }
 
 /** Tambah task. Teks kosong tidak ditambahkan. */
-export function addTask(tasks, { text, date, block }, now = Date.now(), id = newId(now)) {
+export function addTask(tasks, { text, date, block, priority = 0 }, now = Date.now(), id = newId(now)) {
   const clean = cleanText(text);
   if (!clean || !BLOCKS.includes(block) || !/^\d{4}-\d{2}-\d{2}$/.test(date || "")) return tasks;
-  return [...tasks, { id, text: clean, date, block, done: false, createdAt: now, updatedAt: now }];
+  return [...tasks, { id, text: clean, date, block, priority: cleanPriority(priority), done: false, createdAt: now, updatedAt: now }];
 }
 
 function update(tasks, ids, patch, now) {
@@ -74,6 +110,10 @@ function update(tasks, ids, patch, now) {
 
 export function setDone(tasks, id, done, now = Date.now()) {
   return update(tasks, id, { done: !!done }, now);
+}
+
+export function setPriority(tasks, id, priority, now = Date.now()) {
+  return update(tasks, id, { priority: cleanPriority(priority) }, now);
 }
 
 export function moveTasks(tasks, ids, { date, block }, now = Date.now()) {

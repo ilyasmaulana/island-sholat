@@ -15,6 +15,11 @@ create table if not exists public.tasks (
   updated_at  timestamptz not null default now()
 );
 
+-- Prioritas task (ditambahkan Desember 2026): 3 tinggi, 2 sedang, 1 rendah, 0 tanpa.
+alter table public.tasks add column if not exists priority smallint not null default 0;
+alter table public.tasks drop constraint if exists tasks_priority_check;
+alter table public.tasks add constraint tasks_priority_check check (priority between 0 and 3);
+
 create table if not exists public.notes (
   id          text primary key,
   user_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,

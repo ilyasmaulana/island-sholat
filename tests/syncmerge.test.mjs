@@ -1,13 +1,22 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince } from "../src/js/syncmerge.js";
+import { missingColumn, withoutColumn, taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince } from "../src/js/syncmerge.js";
 
 const t = (id, updatedAt, extra = {}) => ({ id, text: id, date: "2026-12-19", block: "dzuhur", done: false, createdAt: 1000, updatedAt, ...extra });
 
 test("task bolak-balik ke baris database tetap sama", () => {
-  const a = t("a", 1766123456789, { done: true });
+  const a = t("a", 1766123456789, { done: true, priority: 3 });
   const back = rowToTask(taskToRow(a));
   assert.deepEqual(back, { ...a, deleted: false });
+  // Task lama tanpa prioritas: dianggap 0; nilai aneh dari server juga jadi 0.
+  assert.equal(rowToTask(taskToRow(t("b", 1))).priority, 0);
+  assert.equal(rowToTask({ ...taskToRow(a), priority: 9 }).priority, 0);
+});
+
+test("kolom yang belum ada di database dikenali", () => {
+  assert.equal(missingColumn({ message: "Could not find the 'priority' column of 'tasks' in the schema cache" }), "priority");
+  assert.equal(missingColumn({ message: "network" }), null);
+  assert.deepEqual(withoutColumn([{ id: "a", priority: 2 }], "priority"), [{ id: "a" }]);
 });
 
 test("note bolak-balik ke baris database tetap sama", () => {

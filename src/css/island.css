@@ -83,6 +83,12 @@ body { width: 100vw; height: 100vh; color: var(--text); }
 .tlist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #3A4544 transparent; }
 .trow { height: 34px; padding: 0 8px; border-radius: 10px; display: flex; align-items: center; gap: 10px; font-size: 13px; cursor: pointer; }
 .trow:hover { background: #161D1D; }
+.trow { position: relative; }
+.trow.p3::before, .trow.p2::before, .trow.p1::before { content: ""; position: absolute; left: 0; top: 9px; bottom: 9px; width: 3px; border-radius: 3px; }
+.trow.p3::before { background: #F07A6A; }
+.trow.p2::before { background: var(--gold); }
+.trow.p1::before { background: #7FB2E5; }
+.trow.done::before { opacity: .35; }
 .trow input { margin: 0; width: 16px; height: 16px; flex-shrink: 0; accent-color: var(--gold); cursor: pointer; }
 .trow input:focus-visible { outline: 2px solid var(--cream); outline-offset: 2px; }
 .trow span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

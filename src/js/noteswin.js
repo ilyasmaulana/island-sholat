@@ -1,10 +1,11 @@
-// Jendela "Notes": daftar di kiri, editor di kanan. Data sama dengan notes di web app HP (lewat sync.js).
+// Kolom Notes di jendela Task & Notes: daftar di kiri, editor di kanan. Data sama dengan notes di web app HP.
 import { newId } from "./tasks.js";
 import { loadNotes, saveNotes, liveNotes, folderList, searchNotes } from "./notestore.js";
+import { announce, esc } from "./wsui.js";
 
 const T = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const col = $("ncol");
 const MAX_TITLE = 200;
 const MAX_BODY = 20000;
 const SAVE_MS = 600;
@@ -24,11 +25,6 @@ const ICON = {
   back: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>',
   note: '<svg width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="3"></rect><path d="M9 9h6M9 13h6M9 17h3"></path></svg>',
 };
-
-function announce(text) {
-  $("announce").textContent = "";
-  setTimeout(() => { $("announce").textContent = text; }, 50);
-}
 
 const firstLine = (s) => String(s || "").split("\n").find((l) => l.trim()) || "";
 const titleOf = (n) => n.title.trim() || firstLine(n.body).slice(0, 80) || "Tanpa judul";
@@ -82,7 +78,7 @@ $("new").addEventListener("click", () => open(null));
 // ---------- Editor ----------
 
 function renderBlank() {
-  document.body.classList.remove("editing");
+  col.classList.remove("editing");
   $("pane").innerHTML = `<div class="blank">${ICON.note}
     ${undo ? `<p>Note “${esc(titleOf(undo))}” dihapus.</p><button class="icon" id="undo" type="button">Urungkan</button>`
     : `<p>Pilih note di kiri, atau buat yang baru.<br><kbd>Ctrl</kbd> + <kbd>N</kbd> note baru · <kbd>Ctrl</kbd> + <kbd>F</kbd> cari</p>`}
@@ -109,7 +105,7 @@ function open(id) {
   }
   const n = current();
   if (!n) { selected = null; renderList(); return renderBlank(); }
-  document.body.classList.add("editing");
+  col.classList.add("editing");
   const folders = folderList(notes);
   $("pane").innerHTML = `<div class="bar">
       <button class="icon back" id="e-back" type="button" aria-label="Kembali ke daftar">${ICON.back}</button>
@@ -221,36 +217,27 @@ function onRemote() {
   $("e-pin").querySelector("span").textContent = n.pinned ? "Tersemat" : "Sematkan";
 }
 
-// ---------- Status sinkron ----------
-
-function renderSync(s) {
-  let text = "";
-  if (s?.configured === false) text = "";
-  else if (!s?.email) text = "Belum tersinkron dengan HP. Masuk di Pengaturan › Sinkron dengan HP.";
-  else if (s.state === "error") text = s.error || "Sinkron gagal.";
-  else if (s.state === "syncing") text = "Menyinkronkan…";
-  else if (s.at) text = `Tersinkron dengan HP · ${new Date(s.at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}`;
-  else text = "Tersinkron dengan HP";
-  $("sync").textContent = text;
-}
-
 // ---------- Mulai ----------
+
+const showNotes = () => {
+  document.body.dataset.pane = "notes";
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.pane === "notes")));
+};
 
 document.addEventListener("keydown", (e) => {
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); open(null); }
-  else if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); $("q").focus(); $("q").select(); }
+  if (mod && e.key.toLowerCase() === "n") { e.preventDefault(); showNotes(); open(null); }
+  else if (mod && e.key.toLowerCase() === "f") { e.preventDefault(); showNotes(); $("q").focus(); $("q").select(); }
   else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); flush(); }
-  else if (e.key === "Escape" && document.body.classList.contains("editing") && matchMedia("(max-width: 620px)").matches) {
-    $("e-back")?.click();
+  else if (e.key === "Escape" && col.classList.contains("editing") && $("e-back") && getComputedStyle($("e-back")).display !== "none"
+    && col.contains(document.activeElement)) {
+    $("e-back").click();
   }
 });
 
 renderList();
 renderBlank();
 T?.event?.listen("notes:changed", (e) => { if (e.payload?.fromSync) onRemote(); });
-T?.event?.listen("sync:status", (e) => renderSync(e.payload));
-T?.event?.emit("sync:get-status");
 // Jendela disembunyikan, bukan ditutup: simpan saat ditinggal, segarkan saat dibuka lagi.
 window.addEventListener("blur", flush);
 window.addEventListener("beforeunload", flush);

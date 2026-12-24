@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Task & Notes · Island Sholat</title>
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/workspace.css">
+</head>
+<body data-pane="task">
+  <nav class="tabs" role="tablist" aria-label="Task dan Notes">
+    <button type="button" role="tab" id="tab-task" aria-controls="tcol" data-pane="task">Task</button>
+    <button type="button" role="tab" id="tab-notes" aria-controls="ncol" data-pane="notes">Notes</button>
+  </nav>
+
+  <section class="col tcol" id="tcol" aria-labelledby="h-task">
+    <header class="chead">
+      <div class="titles">
+        <h1 id="h-task">Task</h1>
+        <span class="hint" id="tanggal"></span>
+      </div>
+      <div class="seg" role="group" aria-label="Hari">
+        <button type="button" data-day="0" aria-pressed="true">Hari ini</button>
+        <button type="button" data-day="1" aria-pressed="false">Besok</button>
+      </div>
+    </header>
+    <form class="quick" id="quick" autocomplete="off">
+      <label class="sr-only" for="q-text">Task baru</label>
+      <input id="q-text" type="text" maxlength="200" placeholder="Tambah task… (Ctrl+T)">
+      <div class="qopts">
+        <label class="pick"><span class="sr-only">Waktu</span><select id="q-block"></select></label>
+        <label class="pick"><span class="sr-only">Prioritas</span><select id="q-prio">
+          <option value="0">Tanpa prioritas</option>
+          <option value="3">Prioritas tinggi</option>
+          <option value="2">Prioritas sedang</option>
+          <option value="1">Prioritas rendah</option>
+        </select></label>
+        <button class="addbtn" type="submit">Tambah</button>
+      </div>
+    </form>
+    <div class="tscroll" id="isi"></div>
+  </section>
+
+  <section class="col ncol" id="ncol" aria-labelledby="h-notes">
+    <aside class="side" aria-label="Daftar notes">
+      <div class="shead">
+        <h1 id="h-notes">Notes</h1>
+        <button class="new" id="new" type="button" title="Note baru (Ctrl+N)">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+          Note baru
+        </button>
+      </div>
+      <div class="search">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"></circle><path d="M16 16l4 4"></path></svg>
+        <label class="sr-only" for="q">Cari notes</label>
+        <input id="q" type="search" placeholder="Cari notes (Ctrl+F)" autocomplete="off">
+      </div>
+      <div class="chips" id="folders" role="group" aria-label="Folder"></div>
+      <ul class="list" id="list"></ul>
+    </aside>
+    <div class="pane" id="pane"></div>
+  </section>
+
+  <footer class="sync" id="sync" role="status"></footer>
+  <div class="toast" id="toast" hidden></div>
+  <div id="announce" class="sr-only" role="status" aria-live="polite"></div>
+  <script type="module" src="js/workspace.js"></script>
+</body>
+</html>

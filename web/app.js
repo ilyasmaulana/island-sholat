@@ -1,11 +1,12 @@
 // Island Sholat untuk HP: task per waktu sholat dan notes, tersinkron dengan laptop lewat Supabase.
 // Data disimpan juga di HP (localStorage), jadi tetap bisa dipakai saat offline dan dikirim saat online.
 import { SUPABASE_URL, SUPABASE_KEY, syncConfigured } from "./shared/config.js";
-import { computeState, ymd, addDays, PRAYERS, monthsNeeded } from "./shared/schedule.js";
+import { computeState, formatLeft, ymd, addDays, PRAYERS, monthsNeeded } from "./shared/schedule.js";
 import {
-  BLOCKS, blockName, currentBlock, nextBlock, tasksIn, overdue, addTask, setDone, removeTask, moveTasks, prune, newId,
+  BLOCKS, PRIORITIES, blockName, prayerName, priorityName, currentBlock, nextBlock, tasksIn, overdue, nextUp,
+  addTask, setDone, setPriority, removeTask, moveTasks, prune, newId,
 } from "./shared/tasks.js";
-import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince } from "./shared/syncmerge.js";
+import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince, missingColumn, withoutColumn } from "./shared/syncmerge.js";
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -17,6 +18,8 @@ const ICON = {
   note: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3.5" width="14" height="17" rx="3"></rect><path d="M9 9h6M9 13h6M9 17h3"></path></svg>',
   plus: '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>',
   x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>',
+  dots: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"></circle><circle cx="12" cy="12" r="1.9"></circle><circle cx="19" cy="12" r="1.9"></circle></svg>',
+  flag: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h2v18H5zM8 4h11l-2.5 4L19 12H8z"></path></svg>',
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>',
 };
 
@@ -68,7 +71,9 @@ async function pushKind(kind) {
   const set = new Set(ids);
   const rows = data[kind].filter((x) => set.has(x.id)).map(KINDS[kind].toRow);
   if (rows.length) {
-    const { error } = await client.from(KINDS[kind].table).upsert(rows, { onConflict: "id" });
+    let { error } = await client.from(KINDS[kind].table).upsert(rows, { onConflict: "id" });
+    const col = error && missingColumn(error); // SQL terbaru belum dijalankan: kirim tanpa kolom baru
+    if (col) ({ error } = await client.from(KINDS[kind].table).upsert(withoutColumn(rows, col), { onConflict: "id" }));
     if (error) throw error;
   }
   write(`web.${kind}.dirty`, read(`web.${kind}.dirty`, []).filter((id) => !set.has(id)));
@@ -145,14 +150,23 @@ function announce(text) {
   setTimeout(() => { $("announce").textContent = text; }, 50);
 }
 
-function toast(text) {
+function toast(text, undo) {
   document.querySelector(".toast")?.remove();
   const t = document.createElement("div");
   t.className = "toast";
-  t.textContent = text;
+  const span = document.createElement("span");
+  span.textContent = text;
+  t.append(span);
+  if (undo) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = "Urungkan";
+    b.addEventListener("click", () => { t.remove(); undo(); });
+    t.append(b);
+  }
   document.body.append(t);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.remove(), 2200);
+  toastTimer = setTimeout(() => t.remove(), undo ? 6000 : 2200);
   announce(text);
 }
 
@@ -184,13 +198,59 @@ function renderSyncDot() {
 
 // ---------- Layar Task ----------
 
-function taskRow(t, extra = "") {
-  return `<li class="trow${t.done ? " done" : ""}">
+const P_SHORT = { 3: "Tinggi", 2: "Sedang", 1: "Rendah" };
+
+function taskRow(t, { late = false } = {}) {
+  const p = t.priority || 0;
+  const sub = late ? `<span class="date">${esc(blockName(t.block))} · ${esc(new Date(`${t.date}T12:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short" }))}</span>` : "";
+  return `<li class="trow p${p}${t.done ? " done" : ""}">
     <label><input type="checkbox" id="c-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}"${t.done ? " checked" : ""}>
-      <span class="text">${esc(t.text)}${extra}</span></label>
-    <button class="icon" type="button" data-act="del" data-id="${esc(t.id)}" aria-label="Hapus ${esc(t.text)}">${ICON.x}</button>
+      <span class="text">${esc(t.text)}${sub}</span></label>
+    ${p ? `<span class="pill p${p}">${ICON.flag}${esc(P_SHORT[p])}</span>` : ""}
+    ${late ? `<button class="mini" type="button" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>` : ""}
+    <button class="icon" type="button" id="o-${esc(t.id)}" data-act="taskmenu" data-id="${esc(t.id)}" aria-label="Pilihan untuk ${esc(t.text)}">${ICON.dots}</button>
   </li>`;
 }
+
+// ---------- Waktu sholat ----------
+
+const SHOWN = ["subuh", "dzuhur", "ashar", "maghrib", "isya"];
+
+function prayerCard(now) {
+  const d = days();
+  const st = computeState(d, now);
+  const row = d[ymd(now)];
+  if (!row || !st.next) {
+    return `<section class="prayer empty-p" aria-label="Waktu sholat">
+      <p>Jadwal sholat muncul di sini setelah island di laptop tersinkron (Pengaturan › Sinkron dengan HP).</p>
+    </section>`;
+  }
+  const place = schedule[monthsNeeded(now)[0]]?.place || "";
+  const curP = st.current?.date === ymd(now) ? st.current.prayer : null;
+  const nextP = st.next.date === ymd(now) ? st.next.prayer : null;
+  return `<section class="prayer" aria-label="Waktu sholat">
+    <div class="ptop">
+      <div>
+        <span class="plabel">Menuju ${esc(prayerName(st.next.prayer))} · ${esc(st.next.time)}</span>
+        <span class="pcount" id="pcount">${esc(formatLeft(st.msLeft))}</span>
+      </div>
+      ${place ? `<span class="pplace">${esc(titleCase(place))}</span>` : ""}
+    </div>
+    <ol class="ptimes">${SHOWN.map((p) => `<li class="${p === nextP ? "next" : ""}${p === curP ? " cur" : ""}">
+      <span>${esc(prayerName(p))}</span><strong>${esc(HHMM.test(row[p] || "") ? row[p] : "--:--")}</strong></li>`).join("")}</ol>
+  </section>`;
+}
+
+/** Hitung mundur diperbarui tiap detik tanpa menggambar ulang seluruh layar. */
+setInterval(() => {
+  const c = $("pcount");
+  if (!c) return;
+  const st = computeState(days(), new Date());
+  if (!st.next) return;
+  const text = formatLeft(st.msLeft);
+  if (c.textContent !== text) c.textContent = text;
+  if (st.msLeft < 1000 && !ui.sheet && !ui.editing) render();
+}, 1000);
 
 function taskView() {
   const now = new Date();
@@ -199,21 +259,28 @@ function taskView() {
   const cur = ui.day === 0 ? currentBlock(computeState(d, now)) : null;
   const place = schedule[monthsNeeded(now)[0]]?.place || Object.values(schedule)[0]?.place || "";
   const dateText = addDays(now, ui.day).toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long" });
-  let html = `<div class="head"><div><h1>${ui.day ? "Besok" : "Hari ini"}</h1>
-      <div class="sub">${esc(dateText)}${place ? ` · ${esc(titleCase(place))}` : ""}</div></div>
+  let html = ui.day === 0 ? prayerCard(now) : "";
+  html += `<div class="head"><div><h1>${ui.day ? "Besok" : "Hari ini"}</h1>
+      <div class="sub">${esc(dateText)}${place && ui.day ? ` · ${esc(titleCase(place))}` : ""}</div></div>
     <div class="seg" role="group" aria-label="Hari">
       <button type="button" data-act="day" data-day="0" aria-pressed="${ui.day === 0}">Hari ini</button>
       <button type="button" data-act="day" data-day="1" aria-pressed="${ui.day === 1}">Besok</button>
     </div></div>
     <div><span class="syncdot"></span></div>`;
+  if (ui.day === 0) {
+    const up = nextUp(data.tasks, computeState(d, now), ymd(now));
+    if (up) {
+      html += `<section class="focus p${up.priority}" aria-labelledby="h-focus">
+        <span class="flabel" id="h-focus">Kerjakan dulu</span>
+        <label><input type="checkbox" id="f-${esc(up.id)}" data-act="done" data-id="${esc(up.id)}"><span class="text">${esc(up.text)}</span></label>
+        <span class="meta">${esc(priorityName(up.priority))} · ${esc(blockName(up.block))}</span>
+      </section>`;
+    }
+  }
   const late = ui.day === 0 ? overdue(data.tasks, ymd(now)) : [];
   if (late.length) {
     html += `<section class="block late" aria-labelledby="h-late"><div class="bhead"><h2 id="h-late">Belum selesai dari kemarin</h2></div><ul>${
-      late.map((t) => `<li class="trow">
-        <label><input type="checkbox" id="c-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}">
-          <span class="text">${esc(t.text)}<span class="date">${esc(blockName(t.block))} · ${esc(new Date(`${t.date}T12:00:00`).toLocaleDateString("id-ID", { day: "numeric", month: "short" }))}</span></span></label>
-        <button class="mini" type="button" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>
-      </li>`).join("")}</ul></section>`;
+      late.map((t) => taskRow(t, { late: true })).join("")}</ul></section>`;
   }
   for (const b of BLOCKS) {
     const list = tasksIn(data.tasks, date, b);
@@ -260,18 +327,22 @@ function openAddSheet() {
       const s = sub(b);
       return `<button type="button" class="opt" data-block="${b}" aria-pressed="${b === sel}">${esc(blockName(b))}${s ? `<small>${esc(s)}</small>` : ""}</button>`;
     }).join("")}</div></fieldset>
+    <fieldset class="field"><legend>Prioritas</legend><div class="opts prio">${[0, 3, 2, 1].map((p) =>
+      `<button type="button" class="opt popt p${p}" data-prio="${p}" aria-pressed="${p === 0}">${esc(p ? P_SHORT[p] : "Tanpa")}</button>`).join("")}</div></fieldset>
     <button class="primary" type="submit">Simpan</button>`;
   sheet.addEventListener("click", (e) => {
     const o = e.target.closest(".opt");
     if (!o) return;
-    sheet.querySelectorAll(".opt").forEach((x) => x.setAttribute("aria-pressed", String(x === o)));
+    const group = o.dataset.prio !== undefined ? ".popt" : ".opt[data-block]";
+    sheet.querySelectorAll(group).forEach((x) => x.setAttribute("aria-pressed", String(x === o)));
   });
   sheet.addEventListener("submit", (e) => {
     e.preventDefault();
     const text = $("new-text").value;
-    const block = sheet.querySelector('.opt[aria-pressed="true"]')?.dataset.block || "any";
+    const block = sheet.querySelector('.opt[data-block][aria-pressed="true"]')?.dataset.block || "any";
+    const priority = Number(sheet.querySelector('.popt[aria-pressed="true"]')?.dataset.prio) || 0;
     if (!text.trim()) return;
-    save("tasks", addTask(data.tasks, { text, date, block }));
+    save("tasks", addTask(data.tasks, { text, date, block, priority }));
     closeSheet();
     toast(`Ditambahkan ke ${blockName(block)}`);
   });
@@ -279,6 +350,53 @@ function openAddSheet() {
   document.body.append(scrim, sheet);
   ui.sheet = { scrim, sheet };
   setTimeout(() => $("new-text")?.focus(), 50);
+}
+
+/** Lembar pilihan task: prioritas, pindah ke waktu lain, hapus. */
+function openTaskSheet(t) {
+  closeSheet();
+  const date = ymd(addDays(new Date(), ui.day));
+  const other = ymd(addDays(new Date(), ui.day ? 0 : 1));
+  const targets = BLOCKS.filter((b) => !(t.date === date && t.block === b)).map((b) => ({ date, block: b, label: blockName(b) }));
+  targets.push({ date: other, block: t.block, label: ui.day ? "Hari ini" : "Besok" });
+  const scrim = document.createElement("div");
+  scrim.className = "scrim";
+  scrim.addEventListener("click", closeSheet);
+  const sheet = document.createElement("div");
+  sheet.className = "sheet";
+  sheet.setAttribute("role", "dialog");
+  sheet.setAttribute("aria-modal", "true");
+  sheet.setAttribute("aria-label", t.text);
+  sheet.innerHTML = `<span class="grip" aria-hidden="true"></span>
+    <p class="stitle">${esc(t.text)}</p>
+    <fieldset class="field"><legend>Prioritas</legend><div class="opts prio">${[3, 2, 1, 0].map((p) =>
+      `<button type="button" class="opt popt p${p}" data-prio="${p}" aria-pressed="${(t.priority || 0) === p}">${esc(p ? P_SHORT[p] : "Tanpa")}</button>`).join("")}</div></fieldset>
+    <fieldset class="field"><legend>Pindah ke</legend><div class="opts">${targets.map((x, i) =>
+      `<button type="button" class="opt" data-move="${i}">${esc(x.label)}</button>`).join("")}</div></fieldset>
+    <button class="ghost" type="button" data-del="1">Hapus task</button>`;
+  sheet.addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.prio !== undefined) {
+      const p = Number(b.dataset.prio);
+      save("tasks", setPriority(data.tasks, t.id, p));
+      closeSheet();
+      toast(`Prioritas: ${priorityName(p)}`);
+    } else if (b.dataset.move !== undefined) {
+      const x = targets[Number(b.dataset.move)];
+      save("tasks", moveTasks(data.tasks, [t.id], { date: x.date, block: x.block }));
+      closeSheet();
+      toast(`Dipindah ke ${x.block === t.block ? `${x.label}, ${blockName(x.block)}` : x.label}`);
+    } else if (b.dataset.del) {
+      save("tasks", removeTask(data.tasks, t.id));
+      closeSheet();
+      toast(`"${t.text}" dihapus`, () => save("tasks", data.tasks.map((x) => (x.id === t.id ? { ...x, deleted: false, updatedAt: Date.now() } : x))));
+    }
+  });
+  sheet.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSheet(); });
+  document.body.append(scrim, sheet);
+  ui.sheet = { scrim, sheet };
+  setTimeout(() => sheet.querySelector('.popt[aria-pressed="true"]')?.focus(), 50);
 }
 
 function closeSheet() {
@@ -446,10 +564,9 @@ app.addEventListener("click", (e) => {
   else if (act === "folder") { ui.folder = b.dataset.folder; render(); }
   else if (act === "add") { if (ui.tab === "task") openAddSheet(); else openEditor(null); }
   else if (act === "open") openEditor(b.dataset.id);
-  else if (act === "del") {
+  else if (act === "taskmenu") {
     const t = data.tasks.find((x) => x.id === b.dataset.id);
-    save("tasks", removeTask(data.tasks, b.dataset.id));
-    if (t) toast(`"${t.text}" dihapus`);
+    if (t) openTaskSheet(t);
   } else if (act === "today") {
     save("tasks", moveTasks(data.tasks, [b.dataset.id], { date: ymd(new Date()), block: "any" }));
     toast("Dipindah ke hari ini · Kapan saja");

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { computeState } from "../src/js/schedule.js";
 import {
-  blockName, currentBlock, nextBlock, tasksIn, progress, overdue, addTask, setDone,
+  blockName, currentBlock, nextBlock, tasksIn, progress, overdue, addTask, setDone, setPriority, nextUp,
   moveTasks, removeTask, prune, leftovers, cleanText,
 } from "../src/js/tasks.js";
 
@@ -83,4 +83,30 @@ test("prune membuang yang terhapus dan selesai lama", () => {
   t = addTask(t, { text: "lama belum", date: "2026-10-01", block: "any" }, 3, "keep");
   t = removeTask(addTask(t, { text: "hapus", date: "2026-12-19", block: "any" }, 4, "del"), "del", 5);
   assert.deepEqual(prune(t, d(12, 0)).map((x) => x.id), ["keep"]);
+});
+
+test("urutan kerja: belum selesai, lalu prioritas tertinggi, lalu yang lebih dulu dibuat", () => {
+  let list = [];
+  list = addTask(list, { text: "a", date: "2026-12-24", block: "dzuhur" }, 1, "a");
+  list = addTask(list, { text: "b", date: "2026-12-24", block: "dzuhur", priority: 3 }, 2, "b");
+  list = addTask(list, { text: "c", date: "2026-12-24", block: "dzuhur", priority: 1 }, 3, "c");
+  list = addTask(list, { text: "d", date: "2026-12-24", block: "dzuhur", priority: 3 }, 4, "d");
+  list = setDone(list, "b", true, 5);
+  assert.deepEqual(tasksIn(list, "2026-12-24", "dzuhur").map((t) => t.id), ["d", "c", "a", "b"]);
+  list = setPriority(list, "a", 2, 6);
+  assert.deepEqual(tasksIn(list, "2026-12-24", "dzuhur").map((t) => t.id), ["d", "a", "c", "b"]);
+  assert.equal(setPriority(list, "a", 7, 7).find((t) => t.id === "a").priority, 0);
+});
+
+test("kerjakan dulu: prioritas tertinggi; blok sekarang menang bila sama", () => {
+  const state = { current: { prayer: "dzuhur", date: "2026-12-24" }, next: { prayer: "ashar", date: "2026-12-24" } };
+  let list = [];
+  list = addTask(list, { text: "any", date: "2026-12-24", block: "any", priority: 2 }, 1, "any");
+  list = addTask(list, { text: "now", date: "2026-12-24", block: "dzuhur", priority: 2 }, 2, "now");
+  list = addTask(list, { text: "plain", date: "2026-12-24", block: "dzuhur" }, 3, "plain");
+  assert.equal(nextUp(list, state, "2026-12-24").id, "now");
+  list = addTask(list, { text: "late", date: "2026-12-23", block: "isya", priority: 3 }, 4, "late");
+  assert.equal(nextUp(list, state, "2026-12-24").id, "late");
+  assert.equal(nextUp([], state, "2026-12-24"), null);
+  assert.equal(nextUp(addTask([], { text: "x", date: "2026-12-24", block: "dzuhur" }, 1), state, "2026-12-24"), null);
 });

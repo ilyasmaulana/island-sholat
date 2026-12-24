@@ -2,7 +2,7 @@
 // supaya hanya satu klien yang memegang sesi login dan memperbarui tokennya.
 // Jendela Pengaturan meminta masuk/keluar lewat event; status dikirim balik lewat "sync:status".
 import { SUPABASE_URL, SUPABASE_KEY, syncConfigured } from "./config.js";
-import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, pullSince } from "./syncmerge.js";
+import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, pullSince, missingColumn, withoutColumn } from "./syncmerge.js";
 import { loadTasks, saveTasks, loadDirty, saveDirty } from "./taskstore.js";
 import { loadNotes, saveNotes, loadNotesDirty, saveNotesDirty } from "./notestore.js";
 import { cachedMonth } from "./store.js";
@@ -22,7 +22,8 @@ let client = null;
 let channel = null;
 let session = null;
 let running = false;
-let again = false; // ada perubahan saat sinkron berjalan: ulangi setelah selesai
+let again = false;
+const missingCols = new Set(); // ada perubahan saat sinkron berjalan: ulangi setelah selesai
 let pushTimer = null;
 let status = { state: "off" };
 let getPlace = () => ({ id: "", name: "" });
@@ -52,7 +53,13 @@ async function push(k) {
   const set = new Set(ids);
   const rows = k.load().filter((x) => set.has(x.id)).map(k.toRow);
   if (rows.length) {
-    const { error } = await client.from(k.table).upsert(rows, { onConflict: "id" });
+    let { error } = await client.from(k.table).upsert(rows, { onConflict: "id" });
+    // Database belum punya kolom baru (SQL terbaru belum dijalankan): kirim tanpa kolom itu.
+    const col = error && missingColumn(error);
+    if (col) {
+      missingCols.add(col);
+      ({ error } = await client.from(k.table).upsert(withoutColumn(rows, col), { onConflict: "id" }));
+    }
     if (error) throw error;
   }
   // Hanya hapus yang benar-benar terkirim; perubahan baru selama mengirim tetap menunggu.
@@ -112,7 +119,10 @@ export async function syncNow() {
       await pull(k);
     }
     await pushSchedule();
-    setStatus({ state: "ok", at: Date.now(), error: null });
+    setStatus({
+      state: "ok", at: Date.now(),
+      error: missingCols.has("priority") ? "Prioritas belum ikut ke HP: jalankan ulang supabase/schema.sql di Supabase SQL Editor." : null,
+    });
   } catch (e) {
     console.warn("Sinkron gagal", e);
     setStatus({ state: "error", error: friendly(e) });
