@@ -84,3 +84,9 @@ input[type="range"] { accent-color: var(--gold); height: 24px; margin: 0; }
 .seg input:focus-visible + span, .chip input:focus-visible + span { outline: 2px solid var(--cream); outline-offset: 2px; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+.posrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.posrow .btn { white-space: nowrap; flex-shrink: 0; }
+.posrow > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.posrow .label { font-size: 14px; }
+.posrow .hint { line-height: 1.4; }

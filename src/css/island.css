@@ -14,6 +14,7 @@ body { width: 100vw; height: 100vh; color: var(--text); }
 .island[data-stage="peektask"] { width: 480px; border-radius: 34px; } /* tinggi diatur dari island.js */
 .island[data-stage="near"], .island[data-stage="peek"], .island[data-stage="peekfull"], .island[data-stage="peektask"], .island[data-stage="time"] { box-shadow: 0 6px 14px rgba(0, 0, 0, 0.35); }
 .island.hidden { opacity: 0; }
+.island.dragging, .island.dragging * { cursor: grabbing !important; }
 
 /* Idle: pil kecil, bisa diklik untuk membuka island */
 .pill {

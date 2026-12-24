@@ -52,23 +52,144 @@ const prevPrayer = (p) => PRAYERS[(PRAYERS.indexOf(p) + PRAYERS.length - 1) % PR
 let winSize = [520, 200];
 let resizeTimer = null;
 
+// Posisi island disimpan sebagai titik tengahnya: pecahan lebar layar (mx) dan jarak dari atas layar (y).
+// Island digeser dengan menarik pilnya; island yang membesar tetap berpusat di titik yang sama.
+const POS_KEY = "island.pos";
+const SNAP = 20;
+function loadPos() {
+  try {
+    const p = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    if (p && Number.isFinite(p.mx) && Number.isFinite(p.y)) return p;
+  } catch { /* rusak: pakai bawaan */ }
+  return null;
+}
+let pos = loadPos();
+let dragging = false;
+let ownMoveUntil = 0; // jendela dipindah oleh island sendiri, bukan ditarik
+
+const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), Math.max(lo, hi));
+
+function monitorBox(mon) {
+  const scale = mon.scaleFactor || 1;
+  return { scale, left: mon.position.x / scale, top: mon.position.y / scale, width: mon.size.width / scale, height: mon.size.height / scale };
+}
+
+/** Posisi kiri-atas jendela berukuran w×h, dalam satuan logis. */
+function spot(box, w, h) {
+  const { left, top, width, height } = box;
+  let cx;
+  if (pos) cx = left + pos.mx * width;
+  else cx = settings.position === "right" ? left + width - 12 - w / 2 : left + width / 2; // pengaturan lama
+  const x = clamp(cx - w / 2, left, left + width - w);
+  const y = clamp(top + (pos?.y || 0), top, top + height - h);
+  return [Math.round(x), Math.round(y)];
+}
+
 async function placeWindow([w, h] = winSize) {
   if (!win || !T.window.currentMonitor) return;
   try {
     const mon = await T.window.currentMonitor();
     if (!mon) return;
-    const scale = mon.scaleFactor || 1;
-    const left = mon.position.x / scale;
-    const top = mon.position.y / scale;
-    const width = mon.size.width / scale;
-    const x = settings.position === "right" ? left + width - w - 12 : left + (width - w) / 2;
     await win.setSize(new T.dpi.LogicalSize(w, h));
-    await win.setPosition(new T.dpi.LogicalPosition(Math.round(x), Math.round(top)));
     winSize = [w, h];
+    if (dragging) return; // sedang ditarik: posisi diatur Windows
+    const [x, y] = spot(monitorBox(mon), w, h);
+    ownMoveUntil = Date.now() + 400;
+    await win.setPosition(new T.dpi.LogicalPosition(x, y));
   } catch (e) {
     console.warn("Ukuran atau posisi jendela gagal diatur", e);
   }
 }
+
+/** Selesai ditarik: simpan titik tengah island, menempel ke tengah atau ke atas layar bila dekat. */
+async function savePosFromWindow() {
+  try {
+    const mon = await T.window.currentMonitor();
+    if (!mon) return;
+    const box = monitorBox(mon);
+    const p = await win.outerPosition();
+    const x = p.x / box.scale;
+    const y = p.y / box.scale;
+    let cx = x + winSize[0] / 2;
+    if (Math.abs(cx - (box.left + box.width / 2)) < SNAP) cx = box.left + box.width / 2;
+    let dy = y - box.top;
+    if (dy < SNAP) dy = 0;
+    pos = { mx: clamp((cx - box.left) / box.width, 0, 1), y: Math.max(0, Math.round(dy)) };
+    localStorage.setItem(POS_KEY, JSON.stringify(pos));
+  } catch (e) {
+    console.warn("Posisi island gagal disimpan", e);
+  }
+}
+
+function resetPos() {
+  pos = { mx: 0.5, y: 0 };
+  localStorage.setItem(POS_KEY, JSON.stringify(pos));
+  placeWindow();
+}
+
+// Tarik island (pil, atau bagian island yang bukan tombol/isian) untuk memindahkannya.
+// Klik biasa tetap membuka island; tarikan baru dimulai setelah kursor bergeser beberapa piksel.
+let press = null;
+let suppressClick = false;
+let moveTimer = null;
+let dragGuard = null;
+let pressedRecently = false; // sejak tarikan terakhir dimulai, sampai kursor bergerak lagi di island
+
+el.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0 || !win?.startDragging) return;
+  if (e.target.closest("input, textarea, select, a, label, .tlist, button:not(#pill)")) return;
+  press = { x: e.screenX, y: e.screenY };
+});
+
+window.addEventListener("pointermove", (e) => {
+  if (!dragging && !e.buttons) pressedRecently = false;
+  if (!press || dragging) return;
+  if (Math.hypot(e.screenX - press.x, e.screenY - press.y) < 5) return;
+  press = null;
+  dragging = true;
+  suppressClick = true;
+  el.classList.add("dragging");
+  // Tarikan asli Windows: halus dan tidak tertinggal kursor.
+  pressedRecently = true;
+  win.startDragging().catch(() => endDrag());
+  // Bila Windows tidak mengirim kabar pindah sama sekali, akhiri setelah beberapa detik.
+  clearTimeout(dragGuard);
+  dragGuard = setTimeout(endDrag, 4000);
+});
+
+window.addEventListener("pointerup", () => { press = null; });
+
+// Klik di akhir tarikan bukan klik untuk membuka.
+el.addEventListener("click", (e) => {
+  if (!suppressClick) return;
+  suppressClick = false;
+  e.stopPropagation();
+  e.preventDefault();
+}, true);
+
+async function endDrag() {
+  if (!dragging) return;
+  clearTimeout(moveTimer);
+  clearTimeout(dragGuard);
+  await savePosFromWindow();
+  dragging = false;
+  el.classList.remove("dragging");
+  setTimeout(() => { suppressClick = false; }, 300);
+  placeWindow();
+}
+
+// Selama ditarik, jendela terus berpindah; setelah diam sebentar, anggap selesai.
+win?.onMoved?.(() => {
+  if (!dragging) {
+    // Masih ditarik setelah sempat diam sebentar: lanjutkan, jangan abaikan.
+    if (!pressedRecently || Date.now() < ownMoveUntil) return;
+    dragging = true;
+    el.classList.add("dragging");
+  }
+  clearTimeout(dragGuard);
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(endDrag, 350);
+});
 
 /** Ukuran jendela untuk island setinggi h (ruang untuk bayangan di bawahnya). */
 const bigSize = (h) => [520, h + 22];
@@ -78,7 +199,9 @@ async function fitWindow(stage, h) {
   clearTimeout(resizeTimer);
   let target;
   if (h) target = bigSize(h);
-  else target = [Math.max(80, Math.ceil(el.getBoundingClientRect().width) + 16), 42];
+  // Lebar tujuan pil (bukan lebar saat ini): saat mengecil, island masih beranimasi dan masih lebar,
+  // sehingga dulu jendela tetap selebar island besar dan menghalangi klik di sekitarnya.
+  else target = [Math.max(80, Math.ceil(parseFloat(el.style.width) || el.getBoundingClientRect().width) + 16), 42];
   // Membesar: jendela dulu, baru island. Mengecil: island dulu, jendela menyusul.
   const shrinking = target[0] < winSize[0] || target[1] < winSize[1];
   if (shrinking) resizeTimer = setTimeout(() => placeWindow(target), MORPH_MS);
@@ -672,6 +795,7 @@ async function start() {
   setInterval(checkUpdate, CHECK_MS);
 
   if (T?.event) {
+    await T.event.listen("island:reset-pos", () => resetPos());
     await T.event.listen("island:peek", () => { collapsedKey = null; peekUntil = Date.now() + PEEK_MS; snoozeUntil = 0; tick(); });
     await T.event.listen("update:install", () => installUpdate());
     await T.event.listen("update:check", () => checkUpdate(true));

@@ -83,13 +83,13 @@
     <div class="col">
       <section aria-labelledby="h-tampilan">
         <h2 id="h-tampilan">Tampilan</h2>
-        <fieldset>
-          <legend>Posisi island</legend>
-          <div class="seg two">
-            <label><input type="radio" name="position" value="center"><span>Tengah atas</span></label>
-            <label><input type="radio" name="position" value="right"><span>Kanan atas</span></label>
+        <div class="posrow">
+          <div>
+            <span class="label">Posisi island</span>
+            <span class="hint">Tarik pil island ke mana saja. Menempel sendiri ke tengah bila didekatkan.</span>
           </div>
-        </fieldset>
+          <button class="btn" id="pos-reset" type="button">Ke tengah atas</button>
+        </div>
         <label class="row">Selalu di atas jendela lain<input class="sw" type="checkbox" role="switch" data-key="alwaysOnTop"></label>
         <fieldset>
           <legend>Animasi island dan ilustrasi</legend>
