@@ -3,7 +3,7 @@
 import { SUPABASE_URL, SUPABASE_KEY, syncConfigured } from "./shared/config.js";
 import { computeState, formatLeft, ymd, addDays, PRAYERS, monthsNeeded } from "./shared/schedule.js";
 import {
-  BLOCKS, PRIORITIES, blockName, prayerName, priorityName, currentBlock, nextBlock, tasksIn, overdue, nextUp,
+  BLOCKS, PRIORITIES, blockName, prayerName, priorityName, currentBlock, nextBlock, tasksIn, lateShown, nextUp,
   addTask, setDone, setPriority, removeTask, moveTasks, prune, newId,
 } from "./shared/tasks.js";
 import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince, missingColumn, withoutColumn } from "./shared/syncmerge.js";
@@ -142,6 +142,7 @@ function startRealtime() {
 
 // ---------- Keadaan tampilan ----------
 
+const keepLate = new Set(); // task tertinggal yang baru dicentang tetap tampil sampai aplikasi ditutup
 const ui = { tab: "task", day: 0, folder: "", sheet: null, editing: null };
 let toastTimer = null;
 
@@ -207,7 +208,7 @@ function taskRow(t, { late = false } = {}) {
     <label><input type="checkbox" id="c-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}"${t.done ? " checked" : ""}>
       <span class="text">${esc(t.text)}${sub}</span></label>
     ${p ? `<span class="pill p${p}">${ICON.flag}${esc(P_SHORT[p])}</span>` : ""}
-    ${late ? `<button class="mini" type="button" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>` : ""}
+    ${late && !t.done ? `<button class="mini" type="button" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>` : ""}
     <button class="icon" type="button" id="o-${esc(t.id)}" data-act="taskmenu" data-id="${esc(t.id)}" aria-label="Pilihan untuk ${esc(t.text)}">${ICON.dots}</button>
   </li>`;
 }
@@ -277,7 +278,7 @@ function taskView() {
       </section>`;
     }
   }
-  const late = ui.day === 0 ? overdue(data.tasks, ymd(now)) : [];
+  const late = ui.day === 0 ? lateShown(data.tasks, ymd(now), keepLate) : [];
   if (late.length) {
     html += `<section class="block late" aria-labelledby="h-late"><div class="bhead"><h2 id="h-late">Belum selesai dari kemarin</h2></div><ul>${
       late.map((t) => taskRow(t, { late: true })).join("")}</ul></section>`;
@@ -497,7 +498,7 @@ function openEditor(id) {
     ed.remove();
     ui.editing = null;
     render();
-    toast("Note dihapus");
+    if (created) toast("Note dihapus", () => save("notes", data.notes.map((n) => (n.id === note.id ? { ...n, deleted: false, updatedAt: Date.now() } : n))));
   });
   (isNew ? $("e-title") : $("e-body")).focus();
 }
@@ -552,7 +553,13 @@ function renderLogin(message = "") {
 
 app.addEventListener("change", (e) => {
   const box = e.target.closest('input[data-act="done"]');
-  if (box) save("tasks", setDone(data.tasks, box.dataset.id, box.checked));
+  if (!box) return;
+  const t = data.tasks.find((x) => x.id === box.dataset.id);
+  if (!t) return;
+  const done = box.checked;
+  if (done && t.date < ymd(new Date())) keepLate.add(t.id);
+  save("tasks", setDone(data.tasks, t.id, done));
+  toast(done ? `"${t.text}" selesai` : `"${t.text}" belum selesai`, () => save("tasks", setDone(data.tasks, t.id, !done)));
 });
 
 app.addEventListener("click", (e) => {

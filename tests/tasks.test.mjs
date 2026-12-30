@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { computeState } from "../src/js/schedule.js";
 import {
-  blockName, currentBlock, nextBlock, tasksIn, progress, overdue, addTask, setDone, setPriority, nextUp,
+  blockName, currentBlock, nextBlock, tasksIn, progress, overdue, addTask, setDone, setPriority, nextUp, lateShown,
   moveTasks, removeTask, prune, leftovers, cleanText,
 } from "../src/js/tasks.js";
 
@@ -109,4 +109,12 @@ test("kerjakan dulu: prioritas tertinggi; blok sekarang menang bila sama", () =>
   assert.equal(nextUp(list, state, "2026-12-24").id, "late");
   assert.equal(nextUp([], state, "2026-12-24"), null);
   assert.equal(nextUp(addTask([], { text: "x", date: "2026-12-24", block: "dzuhur" }, 1), state, "2026-12-24"), null);
+});
+
+test("task tertinggal yang baru dicentang tetap tampil sampai dilepas", () => {
+  let list = addTask([], { text: "a", date: "2026-12-23", block: "isya" }, 1, "a");
+  list = addTask(list, { text: "b", date: "2026-12-22", block: "any" }, 2, "b");
+  list = setDone(list, "a", true, 3);
+  assert.deepEqual(lateShown(list, "2026-12-24").map((t) => t.id), ["b"]);
+  assert.deepEqual(lateShown(list, "2026-12-24", new Set(["a"])).map((t) => t.id), ["b", "a"]);
 });

@@ -1,7 +1,7 @@
 // Kolom Notes di jendela Task & Notes: daftar di kiri, editor di kanan. Data sama dengan notes di web app HP.
 import { newId } from "./tasks.js";
 import { loadNotes, saveNotes, liveNotes, folderList, searchNotes } from "./notestore.js";
-import { announce, esc } from "./wsui.js";
+import { announce, toast, esc } from "./wsui.js";
 
 const T = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -181,7 +181,12 @@ function remove() {
   if (n && !draft) {
     notes = saveNotes(notes.map((x) => (x.id === n.id ? { ...x, deleted: true, updatedAt: Date.now() } : x)));
     undo = n;
-    announce("Note dihapus");
+    // Pesan di bawah jendela, karena di jendela sempit panel editor langsung tertutup.
+    toast(`Note “${titleOf(n)}” dihapus`, () => {
+      undo = null;
+      notes = saveNotes(notes.map((x) => (x.id === n.id ? { ...x, deleted: false, updatedAt: Date.now() } : x)));
+      open(n.id);
+    });
   }
   draft = null;
   selected = null;

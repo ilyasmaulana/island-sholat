@@ -88,6 +88,15 @@ export function overdue(tasks, today) {
   return tasks.filter((t) => alive(t) && !t.done && t.date < today).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : byCreated(a, b)));
 }
 
+/**
+ * Daftar "belum selesai dari hari sebelumnya" yang tampil. Task yang baru dicentang (`keep`)
+ * tetap terlihat, sudah dicoret, supaya tidak hilang tiba-tiba dan masih bisa dibatalkan.
+ */
+export function lateShown(tasks, today, keep = new Set()) {
+  return tasks.filter((t) => alive(t) && t.date < today && (!t.done || keep.has(t.id)))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : byCreated(a, b)));
+}
+
 export function cleanText(text) {
   return String(text ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_TEXT);
 }

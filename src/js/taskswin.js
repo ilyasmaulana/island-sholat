@@ -3,7 +3,7 @@
 import { loadSettings, loadDays } from "./store.js";
 import { computeState, ymd, addDays, PRAYERS } from "./schedule.js";
 import {
-  BLOCKS, PRIORITIES, blockName, priorityName, currentBlock, nextBlock, tasksIn, overdue, progress, nextUp,
+  BLOCKS, PRIORITIES, blockName, priorityName, currentBlock, nextBlock, tasksIn, lateShown, progress, nextUp,
   addTask, setDone, setPriority, removeTask, moveTasks,
 } from "./tasks.js";
 import { loadTasks, saveTasks } from "./taskstore.js";
@@ -16,6 +16,7 @@ const HHMM = /^\d{2}:\d{2}$/;
 let tasks = loadTasks();
 let days = {};
 let offset = 0; // 0 = hari ini, 1 = besok
+const keepLate = new Set(); // task tertinggal yang baru dicentang: tetap tampil sampai jendela ditutup
 
 const ICON = {
   grip: '<svg width="12" height="18" viewBox="0 0 12 18" fill="currentColor" aria-hidden="true"><circle cx="3" cy="4" r="1.5"></circle><circle cx="9" cy="4" r="1.5"></circle><circle cx="3" cy="9" r="1.5"></circle><circle cx="9" cy="9" r="1.5"></circle><circle cx="3" cy="14" r="1.5"></circle><circle cx="9" cy="14" r="1.5"></circle></svg>',
@@ -54,7 +55,7 @@ function row(t, { late = false } = {}) {
     <label><input type="checkbox" id="c-${esc(t.id)}" data-act="done" data-id="${esc(t.id)}"${t.done ? " checked" : ""}>
       <span class="text">${esc(t.text)}${sub}</span></label>
     ${p ? `<button class="pill p${p}" type="button" data-act="prio" data-id="${esc(t.id)}" aria-label="Prioritas ${esc(P_SHORT[p])}, ubah">${ICON.flag}${esc(P_SHORT[p])}</button>` : ""}
-    ${late ? `<button class="mini" type="button" id="m-${esc(t.id)}" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>` : ""}
+    ${late && !t.done ? `<button class="mini" type="button" id="m-${esc(t.id)}" data-act="today" data-id="${esc(t.id)}">Ke hari ini</button>` : ""}
     <button class="icon" type="button" id="o-${esc(t.id)}" data-act="menu" data-id="${esc(t.id)}" aria-haspopup="menu" aria-label="Pilihan untuk ${esc(t.text)}" title="Prioritas, pindah, hapus">${ICON.dots}</button>
   </li>`;
 }
@@ -99,7 +100,7 @@ function render() {
     }
   }
 
-  const late = offset === 0 ? overdue(tasks, today) : [];
+  const late = offset === 0 ? lateShown(tasks, today, keepLate) : [];
   if (late.length) {
     html += `<section class="block late" aria-labelledby="h-late">
       <div class="bhead"><h2 id="h-late">Belum selesai dari hari sebelumnya</h2><span class="count">${late.length}</span></div>
@@ -153,7 +154,14 @@ $("quick").addEventListener("submit", (e) => {
 
 $("isi").addEventListener("change", (e) => {
   const box = e.target.closest('input[data-act="done"]');
-  if (box) change(setDone(tasks, box.dataset.id, box.checked), box.checked ? "Selesai" : "Belum selesai");
+  if (!box) return;
+  const t = tasks.find((x) => x.id === box.dataset.id);
+  if (!t) return;
+  const done = box.checked;
+  if (done && t.date < ymd(new Date())) keepLate.add(t.id);
+  change(setDone(tasks, t.id, done));
+  // Selalu ada kabar dan jalan kembali, karena task bisa pindah posisi atau keluar dari kartu "Kerjakan dulu".
+  toast(done ? `“${t.text}” selesai` : `“${t.text}” belum selesai`, () => change(setDone(tasks, t.id, !done)));
 });
 
 $("isi").addEventListener("click", (e) => {
@@ -367,6 +375,8 @@ async function start() {
   setInterval(render, 60 * 1000);
   // Jendela disembunyikan, bukan ditutup: perbarui saat dibuka lagi.
   window.addEventListener("focus", () => { tasks = loadTasks(); render(); });
+  // Disembunyikan: task tertinggal yang sudah dicentang tidak perlu ditampilkan lagi.
+  document.addEventListener("visibilitychange", () => { if (document.hidden) keepLate.clear(); });
 }
 
 start();
