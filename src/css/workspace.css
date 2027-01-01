@@ -37,6 +37,14 @@ h2 { margin: 0; }
 .tcol { background: var(--panel); border-right: 1px solid #1E2726; }
 .chead { padding: 16px 18px 12px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ask {
+  margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0;
+  padding: 7px 12px; border: 0; border-radius: 10px; background: var(--ink); color: var(--cream);
+  font: inherit; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.ask svg { color: var(--gold); }
+.ask:hover { background: var(--raised); }
+.ask:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 .seg { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ink); flex-shrink: 0; }
 .seg button {
   height: 34px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted);

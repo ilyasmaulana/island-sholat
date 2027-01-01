@@ -56,6 +56,16 @@ button, input, textarea { font: inherit; color: inherit; }
 .trow .text { line-height: 1.35; overflow-wrap: anywhere; }
 .trow.done .text { color: var(--faint); text-decoration: line-through; }
 .trow .date { display: block; font-size: 12px; color: var(--muted); }
+.ask {
+  display: flex; align-items: center; gap: 12px; width: 100%; margin: 4px 0 64px; padding: 14px 16px;
+  border: 1.5px dashed var(--line); border-radius: 18px; background: transparent; color: var(--text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.ask svg { color: var(--gold); flex-shrink: 0; }
+.ask span { display: flex; flex-direction: column; gap: 2px; }
+.ask b { font-size: 15px; }
+.ask small { font-size: 12.5px; color: var(--muted); }
+.ask:active { background: var(--card); }
 .empty { margin: 0; padding: 4px 0 8px; font-size: 13px; color: var(--muted); }
 .icon { width: 44px; height: 44px; flex-shrink: 0; border: 0; border-radius: 12px; background: transparent; color: var(--faint); display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .icon:active { background: #EFEDE8; }

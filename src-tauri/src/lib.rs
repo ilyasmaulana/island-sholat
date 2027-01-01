@@ -171,6 +171,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![set_update_available, show_tasks, show_notes])
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_http::init())
+        .plugin(tauri_plugin_opener::init())
         .on_window_event(|window, event| {
             // Menutup pengaturan atau Task & Notes hanya menyembunyikannya; aplikasi tetap jalan di tray.
             if let WindowEvent::CloseRequested { api, .. } = event {

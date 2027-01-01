@@ -35,6 +35,14 @@
         }
       ]
     },
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        {
+          "url": "https://claude.ai/*"
+        }
+      ]
+    },
     "updater:default",
     "process:allow-restart"
   ]

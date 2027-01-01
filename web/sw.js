@@ -3,7 +3,7 @@
 const CACHE = "island-web-__VERSION__";
 const SHELL = [
   "./", "index.html", "app.css", "app.js", "manifest.webmanifest", "vendor/supabase.js",
-  "shared/tasks.js", "shared/schedule.js", "shared/syncmerge.js", "shared/config.js",
+  "shared/tasks.js", "shared/schedule.js", "shared/syncmerge.js", "shared/config.js", "shared/askclaude.js",
   "fonts/schibsted-grotesk-latin-400-normal.woff2", "fonts/schibsted-grotesk-latin-500-normal.woff2",
   "fonts/schibsted-grotesk-latin-600-normal.woff2", "fonts/schibsted-grotesk-latin-700-normal.woff2",
   "icons/icon-192.png",

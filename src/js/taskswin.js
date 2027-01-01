@@ -8,6 +8,7 @@ import {
 } from "./tasks.js";
 import { loadTasks, saveTasks } from "./taskstore.js";
 import { announce, toast, esc } from "./wsui.js";
+import { buildPrompt, claudeUrl } from "./askclaude.js";
 
 const T = window.__TAURI__;
 const $ = (id) => document.getElementById(id);
@@ -357,6 +358,25 @@ document.addEventListener("keydown", (e) => {
     $("q-text").focus();
   }
 });
+
+// "Tanya Claude": prompt disalin ke clipboard, lalu claude.ai dibuka di browser (tanpa API key, tanpa biaya).
+async function askClaude() {
+  const prompt = buildPrompt({ tasks, days, now: new Date(), place: loadSettings().kabkotaName || "" });
+  const { url, prefilled } = claudeUrl(prompt);
+  let copied = false;
+  try { await navigator.clipboard.writeText(prompt); copied = true; } catch (e) { console.warn("Clipboard gagal", e); }
+  try {
+    await T.core.invoke("plugin:opener|open_url", { url });
+  } catch (e) {
+    console.warn("Gagal membuka browser", e);
+    toast(copied ? "Browser tidak terbuka. Prompt sudah disalin: buka claude.ai lalu tempel (Ctrl+V)." : "Gagal membuka claude.ai.");
+    return;
+  }
+  toast(prefilled
+    ? "claude.ai dibuka dengan daftar task kamu. Kalau kotaknya kosong, tempel (Ctrl+V)."
+    : copied ? "Daftar task disalin. Tempel (Ctrl+V) di claude.ai." : "claude.ai dibuka, tapi prompt gagal disalin.");
+}
+$("ask").addEventListener("click", askClaude);
 
 async function start() {
   render();

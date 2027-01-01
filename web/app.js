@@ -6,6 +6,7 @@ import {
   BLOCKS, PRIORITIES, blockName, prayerName, priorityName, currentBlock, nextBlock, tasksIn, lateShown, nextUp,
   addTask, setDone, setPriority, removeTask, moveTasks, prune, newId,
 } from "./shared/tasks.js";
+import { buildPrompt, claudeUrl } from "./shared/askclaude.js";
 import { taskToRow, rowToTask, noteToRow, rowToNote, mergeItems, changedIds, pullSince, missingColumn, withoutColumn } from "./shared/syncmerge.js";
 
 const $ = (id) => document.getElementById(id);
@@ -20,6 +21,7 @@ const ICON = {
   x: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>',
   dots: '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.9"></circle><circle cx="12" cy="12" r="1.9"></circle><circle cx="19" cy="12" r="1.9"></circle></svg>',
   flag: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M5 3h2v18H5zM8 4h11l-2.5 4L19 12H8z"></path></svg>',
+  spark: '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.9 5.6L19.5 9.5l-5.6 1.9L12 17l-1.9-5.6L4.5 9.5l5.6-1.9zM19 14l.9 2.6 2.6.9-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9z"></path></svg>',
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>',
 };
 
@@ -292,7 +294,23 @@ function taskView() {
       ${list.length ? `<ul>${list.map((t) => taskRow(t)).join("")}</ul>` : `<p class="empty">${b === "any" ? "Untuk task yang tidak terikat waktu sholat" : "Belum ada task"}</p>`}
     </section>`;
   }
+  html += `<button class="ask" type="button" data-act="ask">${ICON.spark}<span><b>Tanya Claude</b><small>Minta saran urutan kerja di claude.ai</small></span></button>`;
   return html;
+}
+
+// "Tanya Claude": daftar task disalin sebagai prompt dan claude.ai dibuka (tanpa API key, tanpa biaya).
+function askClaude() {
+  const now = new Date();
+  const place = schedule[monthsNeeded(now)[0]]?.place || "";
+  const prompt = buildPrompt({ tasks: data.tasks, days: days(), now, place: titleCase(place) });
+  const { url, prefilled } = claudeUrl(prompt);
+  const copy = navigator.clipboard?.writeText(prompt).catch(() => null);
+  // Dibuka langsung di dalam klik, supaya tidak dianggap pop-up.
+  const win = window.open(url, "_blank", "noopener");
+  Promise.resolve(copy).then((ok) => {
+    if (!win && !prefilled) toast(ok !== null ? "Prompt disalin. Buka claude.ai lalu tempel." : "Gagal membuka claude.ai");
+    else toast(prefilled ? "Membuka claude.ai dengan daftar task kamu" : "Prompt disalin. Tempel di claude.ai.");
+  });
 }
 
 const titleCase = (n) => String(n || "").toLowerCase().replace(/(^|[\s.])([a-z])/g, (m, a, c) => a + c.toUpperCase());
@@ -571,6 +589,7 @@ app.addEventListener("click", (e) => {
   else if (act === "folder") { ui.folder = b.dataset.folder; render(); }
   else if (act === "add") { if (ui.tab === "task") openAddSheet(); else openEditor(null); }
   else if (act === "open") openEditor(b.dataset.id);
+  else if (act === "ask") askClaude();
   else if (act === "taskmenu") {
     const t = data.tasks.find((x) => x.id === b.dataset.id);
     if (t) openTaskSheet(t);

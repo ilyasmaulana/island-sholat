@@ -8,7 +8,7 @@ const out = path.join(root, "dist-web");
 fs.rmSync(out, { recursive: true, force: true });
 fs.cpSync(path.join(root, "web"), out, { recursive: true });
 fs.mkdirSync(path.join(out, "shared"), { recursive: true });
-for (const f of ["tasks.js", "schedule.js", "syncmerge.js", "config.js"]) {
+for (const f of ["tasks.js", "schedule.js", "syncmerge.js", "config.js", "askclaude.js"]) {
   fs.copyFileSync(path.join(root, "src/js", f), path.join(out, "shared", f));
 }
 fs.cpSync(path.join(root, "src/vendor"), path.join(out, "vendor"), { recursive: true });
